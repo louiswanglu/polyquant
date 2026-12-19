@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 
-from polygon import EXCHANGE, MATCH, capture, compare, decode
+from polygon import EXCHANGE, MATCH, advance, capture, checkpoint, compare, decode
 
 
 def event(side=0):
@@ -24,6 +24,30 @@ class PolygonTest(unittest.TestCase):
         for bad in [event(2), dict(event(), removed=True), dict(event(), data='0x12')]:
             with self.assertRaises(ValueError):
                 decode(bad)
+
+    def test_resume_empty_block_and_reject_fork(self):
+        head = 19
+        parent = '0x'+'1'*64
+        logs = [event()]
+        def fetch(method, params):
+            if method == 'eth_blockNumber':
+                return hex(head)
+            if method == 'eth_getLogs':
+                return logs
+            return dict(hash='0x'+'3'*64, parentHash=parent, number=params[0], timestamp='0x100')
+        self.assertEqual(advance(self.db, 1, fetch)['inserted'], 1)
+        self.assertIsNone(advance(self.db, 1, fetch))
+        head = 20
+        with self.assertRaisesRegex(ValueError, 'broken header'):
+            advance(self.db, 1, fetch)
+        parent = '0x'+'3'*64
+        logs = [dict(event(), blockNumber='0x11', blockHash='0x'+'4'*64)]
+        with self.assertRaisesRegex(ValueError, 'event does not match'):
+            advance(self.db, 1, fetch)
+        self.assertEqual(checkpoint(self.db)[0], 16)
+        logs = []
+        self.assertEqual(advance(self.db, 1, fetch)['start'], 17)
+        self.assertEqual(checkpoint(self.db)[0], 17)
 
     def test_duplicate_ambiguous_and_rollback(self):
         def batch(*events):

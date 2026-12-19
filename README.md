@@ -42,10 +42,13 @@ python3 research/run.py --scores data/scores-discovery-01.jsonl --strategy conse
 
 ```sh
 python3 research/polygon.py --blocks 10   # 当前链头向前留 3 块，单次取 1–20 块
+python3 research/polygon.py --sync 3 --blocks 4  # 每次最多 3 批，每批最多 4 块，重跑接续
 python3 research/polygon.py --compare-only  # 待 API 追赶后离线核对
 ```
 
-只查询 Polygon 主网单个已观测交易合约和撮合事件主题，不叠加同笔交易的其他成交日志。根据回执推断 `side,token,makerAmount,takerAmount` 布局，方向决定现金与份数，数量按 6 位小数换算。支持 `--end` 指定历史终止块。数据保存在独立的 `data/polygon.sqlite`，不作为策略输入。3 块不是最终性保证；只检测同一交易及日志索引对应的区块哈希变化，不能自动修复重组或证明全量覆盖。
+只查询 Polygon 主网单个已观测交易合约和撮合事件主题，不叠加同笔交易的其他成交日志。根据回执推断 `side,token,makerAmount,takerAmount` 布局，方向决定现金与份数，数量按 6 位小数换算。支持 `--end` 指定历史终止块。数据保存在独立的 `data/polygon.sqlite`，不作为策略输入。
+
+`--sync` 首次从距链头 3 块的最近批次开始，不以早期零散采样的最大高度作为连续进度。后续逐块检查父哈希，并核对事件区块哈希与时间。即使没有成交，区块检查点 `verified_blocks` 也与整批日志一起提交；出错不跨过缺口，分叉冲突需人工核对。3 块不是最终性保证；不能自动修复重组、检测节点漏报或证明全历史覆盖。
 
 按交易哈希、钱包、资产、方向连接公开成交；重复组合记作 ambiguous，不计入匹配。份数相同且价格绝对误差 ≤ 1e-10 才记为 matched。未连接不等于不匹配：API 可能尚未覆盖。`rpc_seen_first` 只比较本机两次实际接收时间，受轮询顺序、历史回填和缓存影响，不能当作 RPC 相对速度或跟单优势。暂不支持连续订阅、断档补齐或手续费还原。
 

@@ -46,7 +46,7 @@ def decode(log):
             log['blockHash'].lower(), int(log['blockNumber'], 16))
 
 
-def capture(db, start, end, fetch=rpc):
+def capture(db, start, end, fetch=rpc, *, headers=None):
     logs = fetch('eth_getLogs', [dict(address=EXCHANGE, topics=[MATCH],
                                      fromBlock=hex(start), toBlock=hex(end))])
     seen = time.time_ns() // 1_000_000
@@ -55,16 +55,60 @@ def capture(db, start, end, fetch=rpc):
         raw TEXT,PRIMARY KEY(tx,idx))''')
     inserted = 0
     with db:
+        if headers is not None:
+            db.execute('BEGIN IMMEDIATE')
+            tip = checkpoint(db)
+            if tip and tip != (start-1, headers[start]['parentHash']):
+                raise ValueError('checkpoint changed or chain reorganized')
+            for height, header in headers.items():
+                if db.execute('SELECT 1 FROM matches WHERE height=? AND block_hash<>? LIMIT 1',
+                              (height, header['hash'])).fetchone():
+                    raise ValueError('existing event conflicts with header')
+                db.execute('INSERT INTO verified_blocks VALUES(?,?,?)', (height, header['hash'], seen))
         for log in logs:
             row = decode(log)
             if not start <= row[-1] <= end:
                 raise ValueError('unexpected block range')
+            if headers is not None:
+                header = headers[row[-1]]
+                if row[-2] != header['hash'] or row[7] != int(header['timestamp'], 16):
+                    raise ValueError('event does not match block header')
+            elif db.execute("SELECT 1 FROM sqlite_master WHERE name='verified_blocks'").fetchone():
+                if db.execute('SELECT 1 FROM verified_blocks WHERE height=? AND hash<>?',
+                              (row[-1], row[-2])).fetchone():
+                    raise ValueError('event conflicts with verified block')
             previous = db.execute('SELECT block_hash FROM matches WHERE tx=? AND idx=?', row[:2]).fetchone()
             if previous and previous[0] != row[-2]:
                 raise ValueError('block hash changed; reconcile before continuing')
             inserted += db.execute('INSERT OR IGNORE INTO matches VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                                    (*row, seen, json.dumps(log))).rowcount
     return inserted
+
+
+def checkpoint(db):
+    return db.execute('SELECT height,hash FROM verified_blocks ORDER BY height DESC LIMIT 1').fetchone()
+
+
+def advance(db, blocks, fetch=rpc):
+    db.execute('CREATE TABLE IF NOT EXISTS verified_blocks(height INTEGER PRIMARY KEY,hash TEXT,seen_ms INTEGER)')
+    tip = checkpoint(db)
+    safe = int(fetch('eth_blockNumber', []), 16)-3
+    start = tip[0]+1 if tip else safe-blocks+1
+    end = min(start+blocks-1, safe)
+    if start > end:
+        return None
+    headers = {}
+    parent = tip[1] if tip else None
+    for height in range(start, end+1):
+        header = fetch('eth_getBlockByNumber', [hex(height), False])
+        if (int(header['number'], 16) != height or int(header['timestamp'], 16) <= 0
+                or not all(re.fullmatch('0x[0-9a-f]{64}', header[k]) for k in ('hash','parentHash'))
+                or (parent and parent != header['parentHash'])):
+            raise ValueError('broken header chain; stop for reconciliation')
+        headers[height] = header
+        parent = header['hash']
+    inserted = capture(db, start, end, fetch, headers=headers)
+    return dict(start=start, end=end, inserted=inserted, remaining=safe-end)
 
 
 def compare(db):
@@ -91,17 +135,30 @@ def compare(db):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--blocks', type=int, default=4)
-    p.add_argument('--end', type=int)
-    p.add_argument('--compare-only', action='store_true')
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument('--end', type=int)
+    modes.add_argument('--compare-only', action='store_true')
+    modes.add_argument('--sync', type=int, metavar='BATCHES', help='resume checked block sequence')
     args = p.parse_args()
     if not 1 <= args.blocks <= 20:
         p.error('expected 1..20 blocks')
+    if args.sync is not None and not 1 <= args.sync <= 20:
+        p.error('expected 1..20 batches')
     archive = Path('data/trades.sqlite').resolve().as_uri()+'?mode=ro'
     with closing(sqlite3.connect('file:data/polygon.sqlite', uri=True)) as db:
         db.execute('ATTACH DATABASE ? AS archive', (archive,))
         if not args.compare_only:
             if int(rpc('eth_chainId', []),16) != 137:
                 p.error('wrong chain')
+        if args.sync:
+            for i in range(args.sync):
+                if i:
+                    time.sleep(1)
+                progress = advance(db, args.blocks)
+                if not progress:
+                    break
+                print(json.dumps(progress), flush=True)
+        elif not args.compare_only:
             head = int(rpc('eth_blockNumber', []),16)
             end = head-3 if args.end is None else args.end
             if not args.blocks <= end <= head-3:
