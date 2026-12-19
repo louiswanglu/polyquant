@@ -1,0 +1,21 @@
+# v0.7 纸面执行
+
+只 GET 公开 CLOB `/book`，不签名、不下单。Python 3.10+ 标准库。在仓库根目录运行：
+
+```sh
+python3 research/paper.py tick data/signals.jsonl --fee-per-share 0.005 --shares 10 --hold-seconds 300
+python3 research/paper.py export --db data/paper.sqlite > data/paper.jsonl
+python3 -m unittest discover -s research -p test_paper.py
+```
+
+每次 `tick` 先尝试卖出启动时已到期的持仓，再逐行处理新信号，然后退出。请重复运行；若仅处理退出，可传空文件。不会在两次调用之间监控行情。实际持有时长包含调用间隔和请求延迟。默认 SQLite 为 `data/paper.sqlite`，用 `--db` 区分实验。单进程运行，每个信号独立提交；重复输入只认首次写入的 id，包括拒绝记录。不要用同一 id 重做实验。
+
+输入为 JSONL，必填示例（时间为信号首次可见的 Unix 毫秒，历史示例会拒绝）：
+
+```json
+{"id":"a1","ts_ms":1700000000000,"token":"123","condition":"0xabc","category":"sports","side":"BUY"}
+```
+
+`side` 缺省为 BUY。缺少标识、时间或 JSON 格式错误会中止，之前已提交的记录保留。非 BUY、过期或未来信号拒绝；信号时效在请求前后检查（`--max-signal-age-ms 30000`）。盘口必须匹配资产和市场，时间不早于信号或到期时间、不晚于本地接收时间，并在 `--max-book-age-ms 5000` 内。需本机校时；低活跃市场可能因盘口未更新而被拒绝。HTTP 错误、单边空簿、交叉盘口或深度不足不模拟成交。入场失败为 `rejected`；退出失败保留 `open` 并记录原因和 `exit_failures`，等待后续重试，**不按零损益平仓**。已结算市场可能永久无法卖出，需单列未平仓敞口。
+
+`export` 输出 JSONL 当前状态（每 id 一行，非历史流水）。字段有 `id, ts_ms, token, condition, category, status, entry_ms, exit_ms, shares, entry_price, exit_price, gross_usd, fee_usd, net_usd, reason` 等。状态为 `open/closed/rejected`。时间为接收毫秒；`entry_book_ms/exit_book_ms` 为服务器时间。金额及份数用十进制字符串，未成交或未平仓的收益为 null。对 `closed` 记录：按 `markout.vwap` 逐档吃卖盘买入、吃买盘卖出，净收益 = (卖出均价 − 买入均价 − 每份双边总费用) × 份数。`--fee-per-share` 必填，单位美元，示例值非真实费率；重启后使用原仓位的费用、份数和盘口时效参数。结果不模拟撤单竞争、账户资金约束、跨信号深度消耗、最低下单量或事件结算；仅统计已平仓记录会有选择偏差。
