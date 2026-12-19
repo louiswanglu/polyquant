@@ -29,6 +29,15 @@ python3 research/run.py --sync --strategy consensus --fee-bps 10 --paper-fee 0.0
 | v0.7–0.8 | [模拟成交](docs/paper.md) · [静态面板](docs/dashboard.md) |
 | v1.0 候选 | [独立离线风控与订单状态机](docs/execution.md) |
 
+### 定向跟踪冻结名单
+
+```sh
+cargo run --locked --bin collect -- follow data/scores-discovery-01.jsonl
+python3 research/run.py --scores data/scores-discovery-01.jsonl --strategy consensus --fee-bps 10
+```
+
+用实际冻结的评分文件替换上述路径。每次对至多 50 个不同的入选地址逐一请求 `trades?user=...`，每地址一页至多 100 条，首次只建首页起点；若 `complete=false`，下次执行会继续该地址的游标。返回其他钱包则整页回滚。与全市场采集合并去重，但不改变全市场游标；`progress` 中 `wallet:` 前缀是各地址独立进度。单次请求不保证低延迟。定向补采会过采样候选钱包，合并库不应直接用于推断全市场交易分布；如需无偏对照，请保留独立全市场样本。接收过晚的成交仍不得生成信号。
+
 ## v0.3 钱包行为画像
 
 先用下方采集器建立数据库，再执行（Python 3.10+，仅标准库）：

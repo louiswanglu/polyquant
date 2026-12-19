@@ -79,11 +79,17 @@ fn store(
     if more && (rows.is_empty() || next == prev.cursor.as_deref()) {
         return Err("pagination did not advance".into());
     }
+    let wallet = mode.strip_prefix("wallet:");
     let txn = db.transaction()?;
     let mut inserted = 0;
     let mut newest = prev.pending;
     let mut last = i64::MAX;
     for r in rows {
+        if let Some(expected) = wallet
+            && !text(r, "proxy_wallet")?.eq_ignore_ascii_case(expected)
+        {
+            return Err("wallet filter mismatch".into());
+        }
         let ts = r["timestamp"].as_i64().ok_or("invalid timestamp")?;
         if ts <= 0 || ts > last {
             return Err("expected descending trade times".into());
@@ -112,7 +118,7 @@ fn store(
             ])?;
     }
     // Do not advance the committed head until the previous time window is covered.
-    let live = mode == "sync";
+    let live = mode == "sync" || wallet.is_some();
     let done = !more || (live && prev.watermark.is_none_or(|w| last < w - OVERLAP));
     let watermark = if live && done {
         prev.watermark.max(newest)
@@ -133,13 +139,68 @@ fn store(
     Ok((inserted, done))
 }
 
+fn follow(db: &mut Connection, client: &Client, path: &str) -> Result<()> {
+    let mut wallets = std::collections::BTreeSet::new();
+    for line in fs::read_to_string(path)?.lines() {
+        let score: Value = serde_json::from_str(line)?;
+        if score["eligible"] == true {
+            let wallet = text(&score, "wallet")?.to_ascii_lowercase();
+            if wallet.len() != 42
+                || !wallet.starts_with("0x")
+                || !wallet[2..].bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Err("invalid candidate address".into());
+            }
+            wallets.insert(wallet);
+        }
+    }
+    if wallets.len() > 50 {
+        return Err("at most 50 candidate wallets per request batch".into());
+    }
+    for (i, wallet) in wallets.iter().enumerate() {
+        if i > 0 {
+            thread::sleep(Duration::from_millis(500));
+        }
+        let mode = format!("wallet:{wallet}");
+        db.execute("INSERT OR IGNORE INTO progress(mode) VALUES (?)", [&mode])?;
+        let prev = state(db, &mode)?;
+        let mut req = client
+            .get("https://data-api.polymarket.com/v2/trades")
+            .query(&[("limit", "100"), ("user", wallet.as_str())]);
+        if let Some(cursor) = &prev.cursor {
+            req = req.query(&[("cursor", cursor)]);
+        }
+        let response = req.send()?.error_for_status()?;
+        let age = response
+            .headers()
+            .get("age")
+            .and_then(|h| h.to_str().ok())
+            .map(str::to_owned);
+        let bytes = response.bytes()?;
+        let seen = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as i64;
+        let page: Value = serde_json::from_slice(&bytes)?;
+        let (inserted, done) = store(db, &mode, &prev, &page, seen)?;
+        let lag = page["data"][0]["timestamp"]
+            .as_i64()
+            .map(|t| seen / 1000 - t);
+        println!(
+            "candidate={} inserted={inserted} latest_age_s={lag:?} cache_age_s={age:?} complete={done}",
+            i + 1
+        );
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [cmd, count] = args.as_slice() else {
-        return Err("usage: collect backfill PAGES | sync PAGES | watch SECONDS".into());
+        return Err(
+            "usage: collect backfill PAGES | sync PAGES | watch SECONDS | follow SCORES.jsonl"
+                .into(),
+        );
     };
-    let n: u64 = count.parse()?;
-    if n == 0 || !matches!(cmd.as_str(), "backfill" | "sync" | "watch") {
+    let n: u64 = if cmd == "follow" { 1 } else { count.parse()? };
+    if n == 0 || !matches!(cmd.as_str(), "backfill" | "sync" | "watch" | "follow") {
         return Err("invalid mode or count".into());
     }
     let watch = cmd == "watch";
@@ -149,8 +210,11 @@ fn main() -> Result<()> {
     init(&db)?;
     let client = Client::builder()
         .timeout(Duration::from_secs(20))
-        .user_agent("polyquant/0.2")
+        .user_agent("polyquant/1.0-rc")
         .build()?;
+    if cmd == "follow" {
+        return follow(&mut db, &client, count);
+    }
     let mut pages = 0;
     loop {
         let prev = state(&db, mode)?;
@@ -212,6 +276,30 @@ mod tests {
             })
             .collect();
         json!({"data":data,"pagination":{"has_more":next.is_some(),"next_cursor":next}})
+    }
+
+    #[test]
+    fn isolated_wallet_progress_and_wrong_address_rollback() -> Result<()> {
+        let mut db = db();
+        let global = state(&db, "sync")?;
+        let mode = "wallet:wallet";
+        db.execute("INSERT INTO progress(mode) VALUES(?)", [mode])?;
+        let start = state(&db, mode)?;
+        let mut bad = page(&[200, 190], None);
+        bad["data"][1]["proxy_wallet"] = json!("other");
+        assert!(store(&mut db, mode, &start, &bad, 300000).is_err());
+        assert_eq!(state(&db, mode)?, start);
+        assert_eq!(
+            store(&mut db, mode, &start, &page(&[200], Some("a")), 301000)?,
+            (1, true)
+        );
+        assert_eq!(state(&db, mode)?.watermark, Some(200));
+        assert_eq!(state(&db, "sync")?, global);
+        assert_eq!(
+            store(&mut db, "sync", &global, &page(&[200], None), 302000)?.0,
+            0
+        );
+        Ok(())
     }
 
     #[test]
