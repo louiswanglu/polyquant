@@ -2,6 +2,27 @@
 
 独立的 Polymarket 聪明钱研究项目。首先验证：公开钱包成交被观察到以后，按当时盘口跟随，是否还有可复制的价格优势？不依赖其他交易框架，不需要密钥，不下单。
 
+## v0.2 成交归档
+
+在项目根目录运行，使用本地 SQLite（随 Rust 编译），不需要启动数据库服务：
+
+```sh
+cargo run --locked --bin collect -- backfill 3  # 从最新向历史回填，最多 3 页；再次执行续传
+cargo run --locked --bin collect -- sync 5      # 最多追赶 5 页，未完成时再次执行
+cargo run --locked --bin collect -- watch 30    # 持续同步，每轮完成后等 30 秒，Ctrl+C 停止
+```
+
+数据在 `data/trades.sqlite`。每页成交和进度在一个事务中提交。`backfill` 和 `sync` 各有游标，`watch` 复用 `sync`。建议同一时间只运行一个进程。首次回填会给增量同步设置起点；直接首次 `sync` 只取首页。之后每轮从首页向旧数据翻页，超过上次最新成交时间往前 60 秒才更新进度，避免同秒截断。页面之间至少等待 1 秒。`complete=false` 表示尚未完成本轮。网络或解析出错会退出，重跑从上次提交处继续；不自动跳过无效游标。
+
+```sh
+sqlite3 data/trades.sqlite 'SELECT count(*), count(DISTINCT wallet), min(ts), max(ts) FROM trades;'
+sqlite3 data/trades.sqlite 'SELECT mode,watermark,pending,finished,version FROM progress;'
+```
+
+- 2026-12-19 实测 V2 不支持 offset，单页最多 1,000 条，按 `next_cursor` 翻页。首页曾返回 `Cache-Control: public, max-age=300`。日志 `cache_age_s` 为 HTTP Age，`latest_age_s` 是本页最新成交距接收的秒数；两者都不是实际发布延迟。不要用轮询间隔推断信号时效。
+- `ts` 为成交秒时间，`first_seen_ms` 为本地首次采到该记录的毫秒时间，包括历史回填；`raw` 保存该条响应的 JSON 字段。价格、数量按文本存储。去重使用交易哈希、钱包、资产、方向、价格、数量、时间；缺少唯一成交序号，完全相同的拆单可能被合并，数字格式变化也可能造成重复。
+- 这是 API 可见成交样本，不保证全市场完整性。缓存、迟到超过重叠窗口的记录、游标过期和历史深度限制仍可能造成遗漏。持续采集会占用磁盘，不自动清理。仅本地使用，不上传数据。
+
 ## 一次采样与回放
 
 需要 Rust 1.93（已测试）和 Python 3.10+（仅标准库）。在项目根目录执行：
@@ -28,6 +49,6 @@ python3 -m unittest discover -s research
 
 ## 下一步
 
-- 持续采集与分页去重，记录首次观测、断档、报价新鲜度和当时费率；验证体育赛前及天气市场的数据覆盖。
+- 检测断档、报价新鲜度和当时费率；验证体育赛前及天气市场的数据覆盖。
 - 重建事件净敞口，按领域识别钱包，排除双边套利和关联钱包重复投票。
 - 按当时可知数据滚动选池，比较单钱包、多钱包共振、异常重仓和匹配随机对照；在不同延迟与持仓周期测算成本后表现。先验证样本外优势，再考虑模拟交易。
