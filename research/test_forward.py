@@ -1,0 +1,30 @@
+import json
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+
+from forward import cycle
+
+
+class ForwardTest(unittest.TestCase):
+    def test_enrollment_delay_recovery_and_replay(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            db = sqlite3.connect(':memory:')
+            self.addCleanup(db.close)
+            lines = [json.dumps(dict(id=str(i), ts_ms=ts, strategy=name, strategy_version='0.5.0',
+                        condition='c', token='1', event_id='e', category='crypto', train_end_ms=1))
+                     for i, (ts, name) in enumerate([(99,'single'),(100,'consensus'),(101,'single')])]
+            calls = []
+            def fetch(token, market):
+                calls.append(now)
+                return dict(request_ms=now, received_ms=now, payload=dict(asset_id=token,
+                    market=market, timestamp=str(now), asks=[dict(price='0.6',size='10')],
+                    bids=[dict(price='0.5',size='10')]))
+            for now in (1100,1101,1102,31101,31102):
+                result = cycle(db,path,lines,100,fetch,lambda: now)
+            self.assertEqual(calls,[1101,31101])
+            self.assertEqual(result['paired_fills'],1)
+            self.assertEqual(result['paper_net_usd'],'-1.050')
+            self.assertFalse(result['ready_for_review'])
