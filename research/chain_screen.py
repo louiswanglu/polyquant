@@ -10,7 +10,7 @@ from markets import visible
 from signals import generate
 
 
-def screen(chain, markets, scores, clusters):
+def screen(chain, markets, scores, clusters, *, shadow=None):
     chain.execute('CREATE TEMP TABLE IF NOT EXISTS candidates(wallet TEXT PRIMARY KEY)')
     chain.execute('DELETE FROM candidates')
     chain.executemany('INSERT OR IGNORE INTO candidates VALUES(?)',
@@ -33,8 +33,10 @@ def screen(chain, markets, scores, clusters):
             yield now, ts, wallet, conditions[0][0], token, side, price, size, tx
 
     audit = {}
-    for _ in generate(rows(), scores, lambda *key: visible(markets, *key), clusters, audit=audit):
-        pass  # Counts only: never produce a tradable signal from an unvalidated source.
+    for signal in generate(rows(), scores, lambda *key: visible(markets, *key), clusters, audit=audit):
+        if shadow is not None:
+            shadow.append(dict(signal, id='polygon:'+signal['id'], source='polygon_shadow',
+                               strategy_version='polygon-shadow-'+signal['strategy_version']))
     return dict(source='polygon_shadow', **counters, screening=audit)
 
 
