@@ -1,0 +1,43 @@
+import sqlite3
+import unittest
+
+from polygon import EXCHANGE, MATCH, capture, compare, decode
+
+
+def event(side=0):
+    amounts = [500000, 1000000] if not side else [1000000, 500000]
+    return dict(address=EXCHANGE, removed=False, topics=[MATCH, '0x'+'1'*64, '0x'+'0'*24+'a'*40],
+                data='0x'+''.join(f'{n:064x}' for n in [side, 2**240, *amounts]),
+                transactionHash='0x'+'2'*64, logIndex='0x1', blockHash='0x'+'3'*64,
+                blockNumber='0x10', blockTimestamp='0x100')
+
+
+class PolygonTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(':memory:')
+        self.addCleanup(self.db.close)
+        self.db.executescript("ATTACH ':memory:' AS archive; CREATE TABLE archive.trades(tx,wallet,token,side,price,size,first_seen_ms);")
+
+    def test_decode_both_sides(self):
+        for n, side in enumerate(('BUY','SELL')):
+            self.assertEqual(decode(event(n))[3:7], (str(2**240), side, '0.5','1'))
+        for bad in [event(2), dict(event(), removed=True), dict(event(), data='0x12')]:
+            with self.assertRaises(ValueError):
+                decode(bad)
+
+    def test_duplicate_ambiguous_and_rollback(self):
+        def batch(*events):
+            return capture(self.db, 16, 16, lambda method, params: events)
+        with self.assertRaises(ValueError):
+            batch(event(), event(2))
+        self.assertEqual(batch(event(), event()), 1)
+        tx, _, wallet, token, side, *_ = decode(event())
+        self.db.execute('INSERT INTO archive.trades VALUES(?,?,?,?,?,?,?)', (tx,wallet,token,side,'0.5','1',1))
+        self.assertEqual(compare(self.db)['matched'], 1)
+        self.db.execute('UPDATE archive.trades SET size=2')
+        self.assertEqual(compare(self.db)['mismatches'], 1)
+        batch(dict(event(), logIndex='0x2'))
+        self.assertEqual(compare(self.db)['ambiguous'], 1)
+        self.assertEqual(compare(self.db)['matched'], 0)
+        with self.assertRaises(ValueError):
+            batch(dict(event(), blockHash='0x'+'4'*64))
