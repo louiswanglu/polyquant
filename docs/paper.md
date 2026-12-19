@@ -1,5 +1,7 @@
 # v0.7 纸面执行
 
+综合复核（只读）：`python3 research/readiness.py data/observation/control-* data/observation/paired-consensus-*`。逐实验结合原回放门槛、模拟配对、金额核对与市场费率估算。只允许共振组进入人工审查，要求市场费用估算和双倍压力下总净收益均为正。时间差单列但同价不单独阻断；未平仓和拒单均不能通过。报告与账本不是同一事务，运行中有变化时需复查。仅作额外的审查依据，既不替换原账本也不授权交易。
+
 事件风险：远端运行 `python3 research/event_risk.py data/paper-*.sqlite data/observation/*/paper.sqlite`，逐账本分别计算已平仓净收益。先按事件合并，最大损失占比的分母是所有净亏损事件的损失绝对值之和。多结果仅指同一市场交易过不同资产，不代表同时对冲。按退出时刻汇总的已实现回撤不包含浮亏。任一平仓缺少可用费率则费率复算总计及压力结果均为未知。
 
 共振配对旁路：远端运行 `python3 research/forward.py --strategy consensus`，消费主观察服务发布的共振信号，独立保存入组后请求的盘口与模拟结果到 `data/observation/paired-consensus-<实验指纹>/`。不能恢复此前缺失的快照，也不能用旁路结果覆盖主报告或将两组的同一事件重复计数。旁路与主组使用不同请求时间；即使模型配置相同，也需以目录及入组时间区分。
