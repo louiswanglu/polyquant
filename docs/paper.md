@@ -1,5 +1,7 @@
 # v0.7 纸面执行
 
+事件风险：远端运行 `python3 research/event_risk.py data/paper-*.sqlite data/observation/*/paper.sqlite`，逐账本分别计算已平仓净收益。先按事件合并，最大损失占比的分母是所有净亏损事件的损失绝对值之和。多结果仅指同一市场交易过不同资产，不代表同时对冲。按退出时刻汇总的已实现回撤不包含浮亏。任一平仓缺少可用费率则费率复算总计及压力结果均为未知。
+
 共振配对旁路：远端运行 `python3 research/forward.py --strategy consensus`，消费主观察服务发布的共振信号，独立保存入组后请求的盘口与模拟结果到 `data/observation/paired-consensus-<实验指纹>/`。不能恢复此前缺失的快照，也不能用旁路结果覆盖主报告或将两组的同一事件重复计数。旁路与主组使用不同请求时间；即使模型配置相同，也需以目录及入组时间区分。
 
 费用敏感性：远端运行 `python3 research/fee_audit.py data/paper-*.sqlite data/observation/control-*/paper.sqlite`。只读复算平仓样本。入场使用信号时、退出使用计划到期时已经接收的最近 Gamma 快照。仅对明确免手续费或 takerOnly 且指数为 1 的费表，按每腿 `份数 × rate × VWAP × (1−VWAP)` 估算，并报告双倍费用压力。缺失或未支持的参数不按零费用处理。不是逐档计费，未模拟舍入、费率变更传播或返利，不代表实际扣款，不更改原账本及验收结果。
