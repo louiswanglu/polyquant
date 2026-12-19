@@ -37,6 +37,44 @@ def run(script, *args, out=None):
             subprocess.run(command, check=True, stdout=stream)
 
 
+def evidence(report, paper):
+    """Count distinct forward events and UTC days, independent of replay bin width."""
+    reasons = list(report['reasons'])
+    if report['passed'] is not True:
+        reasons.append('replay_not_accepted')
+    if paper is None:
+        reasons.append('paper_not_observed')
+    replayed = {r['id']: r for r in report['trades'] if r['status'] == 'filled'}
+    days, events, ids = set(), set(), set()
+    net = Decimal(0)
+    for row in paper or ():
+        t = replayed.get(row['id'])
+        if (not t or row['status'] != 'closed' or row['id'] in ids
+                or row.get('strategy_version') != report['strategy_version']
+                or any(row.get(k) != t[k] for k in ('strategy','event_id','token','condition','ts_ms'))
+                or not row['ts_ms'] <= row['entry_ms'] < row['exit_ms']):
+            reasons.append('unpaired_or_incomplete_paper')
+            continue
+        amount = Decimal(row['net_usd'])
+        if not amount.is_finite():
+            raise ValueError('invalid paper net')
+        net += amount
+        ids.add(row['id'])
+        days.add(row['ts_ms'] // 86400000)
+        events.add(row['event_id'])
+    if ids != replayed.keys():
+        reasons.append('missing_paper_pairs')
+    if len(events) < 30:
+        reasons.append('need_30_paired_events')
+    if len(days) < 3:
+        reasons.append('need_3_paired_utc_days')
+    if ids and net <= 0:
+        reasons.append('nonpositive_paper_net')
+    return dict(paired_events=len(events), paired_utc_days=len(days), paired_fills=len(ids),
+                paper_net_usd=str(net) if ids else None, reasons=sorted(set(reasons)),
+                ready_for_review=not reasons, live_enabled=False)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--strategy', choices=['single', 'consensus', 'abnormal'], default='consensus')
@@ -89,7 +127,12 @@ def main():
     run('dashboard', '--wallets', dest/'wallets.jsonl', '--signals', signals,
         '--paper', dest/'paper.jsonl', '--replay', dest/'replay.json', '--output', dest/'dashboard.html')
     report = json.loads((dest/'replay.json').read_text())
-    print(json.dumps(dict(replay_passed=report['passed'], reasons=report['reasons'], live_enabled=False)))
+    paper = dest/'paper.jsonl'
+    observations = [json.loads(line) for line in paper.read_text().splitlines()] if paper.exists() else None
+    result = dict(experiment_id=manifest['experiment_id'], replay_passed=report['passed'],
+                  **evidence(report, observations))
+    (dest/'evidence.json').write_text(json.dumps(result, indent=2))
+    print(json.dumps(result))
 
 
 if __name__ == '__main__':
