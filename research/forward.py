@@ -1,5 +1,6 @@
-"""Isolated prospective single-wallet control alongside the consensus observer."""
+"""Isolated prospective trials with paired entry and exit book captures."""
 
+import argparse
 from contextlib import closing
 from decimal import Decimal
 import json
@@ -14,11 +15,11 @@ from replay import Config, replay, read_rows
 from run import evidence, experiment
 
 
-def cycle(db, directory, lines, enrolled, fetch=books.fetch, clock=books.now_ms):
+def cycle(db, directory, lines, enrolled, fetch=books.fetch, clock=books.now_ms, *, strategy='single'):
     rows = []
     for line in lines:
         s = json.loads(line)
-        if s['strategy'] == 'single' and s['ts_ms'] >= enrolled:
+        if s['strategy'] == strategy and s['ts_ms'] >= enrolled:
             rows.append(s)
     identities = {s['token']:s['condition'] for s in rows}
     if any(identities[s['token']] != s['condition'] for s in rows):
@@ -36,9 +37,9 @@ def cycle(db, directory, lines, enrolled, fetch=books.fetch, clock=books.now_ms)
          hold_seconds=30, get_book=quote, clock=clock)
     paper = [json.loads(x) for x in export(db)]
     report = replay(accepted, read_rows([path]) if path.exists() else [],
-                    Config(strategy='single', fee_bps=Decimal(10)))
+                    Config(strategy=strategy, fee_bps=Decimal(10)))
     result = evidence(report, paper)
-    result.update(enrolled_ms=enrolled, heartbeat_ms=clock(), signals=len(accepted),
+    result.update(strategy=strategy, enrolled_ms=enrolled, heartbeat_ms=clock(), signals=len(accepted),
                   closed=sum(r['status']=='closed' for r in paper),
                   rejected=sum(r['status']=='rejected' for r in paper))
     for name, obj in [('replay', report), ('status', result)]:
@@ -47,11 +48,15 @@ def cycle(db, directory, lines, enrolled, fetch=books.fetch, clock=books.now_ms)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--strategy', choices=('single','consensus'), default='single')
+    strategy = parser.parse_args().strategy
+    group = 'control' if strategy == 'single' else 'paired-consensus'
     frozen = ROOT/'scores.jsonl'
-    config = experiment('single', frozen.read_bytes(), None, 10, '0.005')
-    directory = ROOT/('control-'+config['experiment_id'])
+    config = experiment(strategy, frozen.read_bytes(), None, 10, '0.005')
+    directory = ROOT/(group+'-'+config['experiment_id'])
     directory.mkdir(exist_ok=True)
-    with (ROOT/'control.lock').open('a') as stream, closing(sqlite3.connect(directory/'paper.sqlite')) as db:
+    with (ROOT/(group+'.lock')).open('a') as stream, closing(sqlite3.connect(directory/'paper.sqlite')) as db:
         lock(stream)
         meta = directory/'experiment.json'
         if not meta.exists():
@@ -65,8 +70,12 @@ def main():
                     or time.time() >= state['deadline'] or time.time()-state['heartbeat'] > 90
                     or (ROOT/'STOP').exists() or not disk_ok(ROOT.parent)):
                 break
-            output, _ = script('signals', '--scores', frozen)
-            result = cycle(db, directory, output.splitlines(), enrolled)
+            if strategy == 'consensus':
+                source = ROOT/'signals.jsonl'
+                output = source.read_bytes() if source.exists() else b''
+            else:
+                output, _ = script('signals', '--scores', frozen)
+            result = cycle(db, directory, output.splitlines(), enrolled, strategy=strategy)
             counts = result['signals'], result['closed'], result['rejected']
             if counts != prior:
                 print(result, flush=True)

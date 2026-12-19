@@ -28,3 +28,20 @@ class ForwardTest(unittest.TestCase):
             self.assertEqual(result['paired_fills'],1)
             self.assertEqual(result['paper_net_usd'],'-1.050')
             self.assertFalse(result['ready_for_review'])
+
+    def test_consensus_skips_pre_enrollment_and_control(self):
+        with TemporaryDirectory() as tmp:
+            db = sqlite3.connect(':memory:')
+            self.addCleanup(db.close)
+            lines = [json.dumps(dict(id=str(i), ts_ms=ts, strategy=name, strategy_version='0.5.0',
+                        condition='c', token='1', event_id='e', category='crypto', train_end_ms=1))
+                     for i,(ts,name) in enumerate([(99,'consensus'),(100,'single'),(101,'consensus')])]
+            def fetch(token, market):
+                return dict(request_ms=now, received_ms=now, payload=dict(asset_id=token,
+                    market=market, timestamp=str(now), asks=[dict(price='0.6',size='10')],
+                    bids=[dict(price='0.5',size='10')]))
+            for now in (1101,31101):
+                result = cycle(db,Path(tmp),lines,100,fetch,lambda: now,strategy='consensus')
+            self.assertEqual(result['paired_fills'], 1)
+            self.assertEqual(db.execute('SELECT id FROM paper').fetchall(), [('2',)])
+            self.assertEqual(result['strategy'], 'consensus')

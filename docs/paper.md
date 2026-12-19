@@ -1,5 +1,7 @@
 # v0.7 纸面执行
 
+共振配对旁路：远端运行 `python3 research/forward.py --strategy consensus`，消费主观察服务发布的共振信号，独立保存入组后请求的盘口与模拟结果到 `data/observation/paired-consensus-<实验指纹>/`。不能恢复此前缺失的快照，也不能用旁路结果覆盖主报告或将两组的同一事件重复计数。旁路与主组使用不同请求时间；即使模型配置相同，也需以目录及入组时间区分。
+
 费用敏感性：远端运行 `python3 research/fee_audit.py data/paper-*.sqlite data/observation/control-*/paper.sqlite`。只读复算平仓样本。入场使用信号时、退出使用计划到期时已经接收的最近 Gamma 快照。仅对明确免手续费或 takerOnly 且指数为 1 的费表，按每腿 `份数 × rate × VWAP × (1−VWAP)` 估算，并报告双倍费用压力。缺失或未支持的参数不按零费用处理。不是逐档计费，未模拟舍入、费率变更传播或返利，不代表实际扣款，不更改原账本及验收结果。
 
 远端只读核对：`python3 research/reconcile.py data/observation/control-<实验指纹>`。按信号 ID、策略版本、训练时间和资产核对，分别复算两套费用及净收益。差额方向为模拟减回放，拆分为入场价格、退出价格和费用三项；时间差为毫秒。仅已平仓且回放完整、金额复算一致的样本参与分解。两份输入不是同一数据库事务，遇到未配对或状态变化需在下一轮后重查。
