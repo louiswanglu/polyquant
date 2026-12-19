@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 
-from polygon import EXCHANGE, MATCH, advance, capture, checkpoint, compare, decode
+from polygon import EXCHANGE, MATCH, advance, batch_headers, capture, checkpoint, compare, decode
 
 
 def event(side=0):
@@ -13,6 +13,14 @@ def event(side=0):
 
 
 class PolygonTest(unittest.TestCase):
+    def test_batch_order_missing_and_duplicate_ids(self):
+        a = dict(id=4, result={'number': '0x4'})
+        b = dict(id=5, result={'number': '0x5'})
+        self.assertEqual(batch_headers(4, 5, lambda _: [b,a])[4], a['result'])
+        for replies in ([a], [a,a], [a,dict(b,error='bad')], [a,dict(b,id=6)]):
+            with self.assertRaises(ValueError):
+                batch_headers(4, 5, lambda _: replies)
+
     def setUp(self):
         self.db = sqlite3.connect(':memory:')
         self.addCleanup(self.db.close)

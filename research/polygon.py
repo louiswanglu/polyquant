@@ -15,14 +15,34 @@ EXCHANGE = '0xe3333700ca9d93003f00f0f71f8515005f6c00aa'
 MATCH = '0x174b3811690657c217184f89418266767c87e4805d09680c39fc9c031c0cab7c'
 
 
-def rpc(method, params):
-    body = json.dumps(dict(jsonrpc='2.0', id=1, method=method, params=params)).encode()
+def post(payload):
+    body = json.dumps(payload).encode()
     req = Request(RPC, data=body, headers={'Content-Type': 'application/json', 'User-Agent': 'polyquant/1.0'})
     with urlopen(req, timeout=15) as response:
-        result = json.load(response)
+        return json.load(response)
+
+
+def rpc(method, params):
+    result = post(dict(jsonrpc='2.0', id=1, method=method, params=params))
     if 'error' in result or result.get('id') != 1 or result.get('result') is None:
         raise ValueError(f'{method}: {result.get("error", "invalid response")}')
     return result['result']
+
+
+def batch_headers(start, end, send=post):
+    requests = [dict(jsonrpc='2.0', id=h, method='eth_getBlockByNumber', params=[hex(h), False])
+                for h in range(start, end+1)]
+    replies = send(requests)
+    if not isinstance(replies, list) or len(replies) != len(requests):
+        raise ValueError('incomplete header batch')
+    headers = {}
+    for reply in replies:
+        height = reply.get('id')
+        if (type(height) is not int or not start <= height <= end or height in headers
+                or 'error' in reply or not isinstance(reply.get('result'), dict)):
+            raise ValueError('invalid header response')
+        headers[height] = reply['result']
+    return headers
 
 
 def decode(log):
@@ -53,6 +73,7 @@ def capture(db, start, end, fetch=rpc, *, headers=None):
     db.execute('''CREATE TABLE IF NOT EXISTS matches(tx TEXT,idx INTEGER,wallet TEXT,token TEXT,
         side TEXT,price TEXT,size TEXT,ts INTEGER,block_hash TEXT,height INTEGER,seen_ms INTEGER,
         raw TEXT,PRIMARY KEY(tx,idx))''')
+    db.execute('CREATE INDEX IF NOT EXISTS matches_height ON matches(height)')
     inserted = 0
     with db:
         if headers is not None:
@@ -97,15 +118,15 @@ def advance(db, blocks, fetch=rpc):
     end = min(start+blocks-1, safe)
     if start > end:
         return None
-    headers = {}
+    headers = batch_headers(start, end) if fetch is rpc else {
+        h: fetch('eth_getBlockByNumber', [hex(h), False]) for h in range(start, end+1)}
     parent = tip[1] if tip else None
     for height in range(start, end+1):
-        header = fetch('eth_getBlockByNumber', [hex(height), False])
+        header = headers[height]
         if (int(header['number'], 16) != height or int(header['timestamp'], 16) <= 0
                 or not all(re.fullmatch('0x[0-9a-f]{64}', header[k]) for k in ('hash','parentHash'))
                 or (parent and parent != header['parentHash'])):
             raise ValueError('broken header chain; stop for reconciliation')
-        headers[height] = header
         parent = header['hash']
     inserted = capture(db, start, end, fetch, headers=headers)
     return dict(start=start, end=end, inserted=inserted, remaining=safe-end)
@@ -164,7 +185,8 @@ def main():
             if not args.blocks <= end <= head-3:
                 p.error('invalid range or too close to chain tip')
             print(f'end={end} inserted={capture(db, end-args.blocks+1, end)}')
-        print(json.dumps(compare(db)))
+        if not args.sync:
+            print(json.dumps(compare(db)))
 
 
 if __name__ == '__main__':
