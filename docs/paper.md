@@ -1,5 +1,7 @@
 # v0.7 纸面执行
 
+到期距离诊断（只读）：远端 `python3 research/expiry.py data/observation/*/paper.sqlite` 按信号时已可见的最近 Gamma `endDate` 分组，区间为已过期、(0,60] 秒、(60,120] 秒、超过 120 秒和未知。时间缺失、不含时区或仅事后可见均不猜测。计划截止时间不保证实际可成交。不同组可能含同一事件，事件数不能直接相加。本分析在观察到亏损后提出，仅供探索，不能当作策略改进验证；未来检验必须另定起点并保留所有对照。
+
 到期退出失败处理（会更新指定的模拟账本）：`python3 research/settlement.py data/observation/control-*/paper.sqlite`。可加 `--follow-observer` 每分钟检查，主观察服务停止时退出。只有计划退出已过至少 60 秒、已有失败记录、Gamma 确认同事件同市场同资产的互补二元结算时，才取消该笔重复请求。原始持仓与结算快照留在 `settlement_evidence` 表。`settled_unfilled` 不是成功平仓；结算毛值扣除入场成本后单列为 `settlement_gross_usd`，不计入模拟净收益、配对成交或验收，不代表实际赎回。未确认结算的仓位仍保留原退出逻辑。
 
 综合复核（只读）：`python3 research/readiness.py data/observation/control-* data/observation/paired-consensus-*`。逐实验结合原回放门槛、模拟配对、金额核对与市场费率估算。只允许共振组进入人工审查，要求市场费用估算和双倍压力下总净收益均为正。时间差单列但同价不单独阻断；未平仓和拒单均不能通过。报告与账本不是同一事务，运行中有变化时需复查。仅作额外的审查依据，既不替换原账本也不授权交易。
