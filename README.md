@@ -2,6 +2,25 @@
 
 独立的 Polymarket 聪明钱研究项目。首先验证：公开钱包成交被观察到以后，按当时盘口跟随，是否还有可复制的价格优势？不依赖其他交易框架，不需要密钥，不下单。
 
+## v0.3 钱包行为画像
+
+先用下方采集器建立数据库，再执行（Python 3.10+，仅标准库）：
+
+```sh
+python3 research/wallets.py > data/wallets.jsonl
+# 按指定时间重算，过滤少于 10 条成交的钱包；替换为自己的 Unix 毫秒截止时间
+python3 research/wallets.py --as-of-ms 1797675311165 --min-trades 10 > data/active.jsonl
+```
+
+只读打开数据库，按小写钱包地址逐行输出 JSON，标准错误输出截止时间、入选钱包数及其成交条数。默认截止为启动时刻；同时限制成交时间和首次接收时间，不把后补历史引入过去的信号。复现实验请保留数据库快照、截止时间、过滤参数和代码版本。
+
+- `first_ts`、`last_ts`（Unix 秒）、`active_utc_days` 仅描述可见样本。`markets` 按 condition ID 计数，并非独立事件数。
+- `turnover_usd` 是价格乘份数的总和；`cash_flow_usd` 是卖出额减买入额。金额和比例为十进制字符串。`top_market_fraction` 是成交额最大市场所占比例。
+- `two_way_tokens` 统计既买又卖的资产数，`multi_outcome_markets` 统计交易过多个不同资产的市场数，`net_sold_tokens` 统计卖出份数超过买入份数的资产数。这些是行为特征，不能据此认定做市、套利或盈利。
+- 缺少期初持仓、转账、拆合、赎回、费用和未平仓估值，`pnl_usd` 固定为 `null`。本版不输出聪明钱排名。
+
+数据源抽查（2026-12-19）：Polygon 主网公开 RPC（chain ID 137）按 5 笔样本交易哈希查询回执，均成功且日志中能匹配钱包及 token ID。只验证了事后关联，未验证实时订阅、成交解码或延迟优势。
+
 ## v0.2 成交归档
 
 在项目根目录运行，使用本地 SQLite（随 Rust 编译），不需要启动数据库服务：
