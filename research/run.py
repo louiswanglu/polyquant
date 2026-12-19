@@ -1,11 +1,31 @@
 """One bounded research cycle. No signing, authenticated APIs or live orders."""
 
 import argparse
+from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
 import sys
 import time
+
+
+def experiment(strategy, scores, clusters, fee_bps, paper_fee):
+    fee = Decimal(paper_fee) if paper_fee is not None else None
+    if fee is not None and (not fee.is_finite() or not 0 <= fee <= 1):
+        raise ValueError('expected round-trip fee between 0 and 1 USD per share')
+    if fee is not None and (len(fee.as_tuple().digits) > 18 or fee.as_tuple().exponent < -18):
+        raise ValueError('paper fee precision exceeds 18 digits')
+
+    def digest(content):
+        return sha256(content).hexdigest()
+    config = dict(strategy=strategy, scores_sha256=digest(scores),
+                  clusters_sha256=digest(clusters) if clusters is not None else None,
+                  fee_bps=fee_bps, paper_fee=str(fee.normalize()) if fee else ('0' if fee is not None else None),
+                  hold_seconds=30, shares=10,
+                  modules={name: digest(Path(__file__).with_name(name+'.py').read_bytes())
+                           for name in ('signals', 'paper', 'markout', 'markets', 'replay')})
+    return dict(config=config, experiment_id=digest(json.dumps(config, sort_keys=True).encode()))
 
 
 def run(script, *args, out=None):
@@ -30,17 +50,24 @@ def main():
         p.error('positive fee in basis points required')
     if not args.scores.is_file():
         p.error('first freeze a score file using research/scores.py')
+    frozen = args.scores.read_bytes()
+    labels = args.clusters.read_bytes() if args.clusters else None
+    try:
+        manifest = experiment(args.strategy, frozen, labels, args.fee_bps, args.paper_fee)
+    except (InvalidOperation, ValueError) as exc:
+        p.error(str(exc))
     if args.sync:
         run('markets', '--limit', 60)
         subprocess.run(['cargo', 'run', '--quiet', '--locked', '--bin', 'collect', '--', 'sync', '20'], check=True)
     dest = Path('data/runs') / str(time.time_ns())
     dest.mkdir(parents=True)
     scores = dest / 'scores.jsonl'
-    scores.write_bytes(args.scores.read_bytes())
+    scores.write_bytes(frozen)
+    (dest/'experiment.json').write_text(json.dumps(manifest, indent=2))
     cluster_args = []
     if args.clusters:
         clusters = dest / 'clusters.json'
-        clusters.write_bytes(args.clusters.read_bytes())
+        clusters.write_bytes(labels)
         cluster_args = ['--clusters', clusters]
     signals = dest / 'signals.jsonl'
     run('signals', '--scores', scores, '--audit', dest/'screening.json', *cluster_args, out=dest/'all.jsonl')
@@ -48,10 +75,11 @@ def main():
         for line in src:
             if json.loads(line)['strategy'] == args.strategy:
                 out.write(line)
-    paper_db = Path('data') / f'paper-{args.strategy}.sqlite'
+    paper_db = Path('data') / f"paper-{manifest['experiment_id']}.sqlite"
     if args.paper_fee is not None:
-        run('paper', 'tick', signals, '--fee-per-share', args.paper_fee, '--hold-seconds', 30, '--db', paper_db)
-    if paper_db.is_file():
+        config = manifest['config']
+        run('paper', 'tick', signals, '--fee-per-share', config['paper_fee'], '--shares', config['shares'],
+            '--hold-seconds', config['hold_seconds'], '--db', paper_db)
         run('paper', 'export', '--db', paper_db, out=dest/'paper.jsonl')
     books = Path('data/books.jsonl')
     inputs = ['--books', books] if books.is_file() else []
