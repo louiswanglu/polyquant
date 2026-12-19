@@ -17,8 +17,11 @@ def summarize(rows, price):
     assets = defaultdict(set)
     missing = 0
     estimated = stress = D(0)
+    settlement_gross = D(0)
     for row in rows:
         statuses[row['status']] += 1
+        if row['status'] == 'settled_unfilled':
+            settlement_gross += D(row['settlement_gross_usd'])
         if row['status'] != 'closed':
             continue
         event = row['event_id']
@@ -43,6 +46,7 @@ def summarize(rows, price):
     worst = max(losses, key=losses.get) if losses else None
     complete = bool(events) and not missing
     return dict(statuses=dict(statuses), closed_events=len(events),
+                settlement_gross_usd=settlement_gross if statuses['settled_unfilled'] else None,
                 multi_outcome_events=len({e for (e,_),v in assets.items() if len(v)>1}),
                 paper_net_usd=equity if events else None,
                 realized_drawdown_usd=drawdown if events else None,

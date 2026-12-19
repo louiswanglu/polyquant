@@ -1,5 +1,7 @@
 # v0.7 纸面执行
 
+到期退出失败处理（会更新指定的模拟账本）：`python3 research/settlement.py data/observation/control-*/paper.sqlite`。可加 `--follow-observer` 每分钟检查，主观察服务停止时退出。只有计划退出已过至少 60 秒、已有失败记录、Gamma 确认同事件同市场同资产的互补二元结算时，才取消该笔重复请求。原始持仓与结算快照留在 `settlement_evidence` 表。`settled_unfilled` 不是成功平仓；结算毛值扣除入场成本后单列为 `settlement_gross_usd`，不计入模拟净收益、配对成交或验收，不代表实际赎回。未确认结算的仓位仍保留原退出逻辑。
+
 综合复核（只读）：`python3 research/readiness.py data/observation/control-* data/observation/paired-consensus-*`。逐实验结合原回放门槛、模拟配对、金额核对与市场费率估算。只允许共振组进入人工审查，要求市场费用估算和双倍压力下总净收益均为正。时间差单列但同价不单独阻断；未平仓和拒单均不能通过。报告与账本不是同一事务，运行中有变化时需复查。仅作额外的审查依据，既不替换原账本也不授权交易。
 
 事件风险：远端运行 `python3 research/event_risk.py data/paper-*.sqlite data/observation/*/paper.sqlite`，逐账本分别计算已平仓净收益。先按事件合并，最大损失占比的分母是所有净亏损事件的损失绝对值之和。多结果仅指同一市场交易过不同资产，不代表同时对冲。按退出时刻汇总的已实现回撤不包含浮亏。任一平仓缺少可用费率则费率复算总计及压力结果均为未知。
