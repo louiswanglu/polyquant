@@ -1,5 +1,7 @@
 # v0.5 观测时间信号
 
+远端运行 `python3 research/feed_latency.py` 比较冻结候选在最早入选快照之后的成交。以经过高度、区块哈希校验的链上撮合为起点，按钱包、交易哈希、资产及方向配对。多义、API 未观测、时间戳或量价不一致、接收早于成交均单列。仅配对样本计算各自观测年龄和逐笔 API 接收时间减链上确认观测时间的中位数。正值表示本机先看到链上数据。受轮询、缓存与链上起始区块影响，不是数据源真实发布延迟或信号收益，也不统计仅 API 可见的事件。
+
 链上旁路检查：先执行 `python3 research/polygon.py --sync 2` 建立连续检查点，再用 `python3 research/chain_screen.py --scores data/scores-discovery-01.jsonl` 指定冻结名单。只统计通过区块高度和哈希关联的候选撮合，以日志接收和区块校验两者较晚的时间作为观测时间；只用当时已观测的唯一 token → condition 映射。未映射与多义记录分别统计，余下复用同一筛选逻辑。只输出汇总计数，不将链上记录混入 API、回测或模拟账本。
 
 `python3 research/signals.py --scores data/scores.jsonl > data/signals.jsonl`。同一次实验固定一个训练快照；可通过 `--clusters` 输入训练期已知的 JSON 对象（小写钱包地址到同主体标签）。不得用未来的关联信息修正历史。不同快照的输出不得直接拼接，否则可能重复投票。
