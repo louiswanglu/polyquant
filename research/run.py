@@ -43,7 +43,7 @@ def main():
         clusters.write_bytes(args.clusters.read_bytes())
         cluster_args = ['--clusters', clusters]
     signals = dest / 'signals.jsonl'
-    run('signals', '--scores', scores, *cluster_args, out=dest/'all.jsonl')
+    run('signals', '--scores', scores, '--audit', dest/'screening.json', *cluster_args, out=dest/'all.jsonl')
     with (dest/'all.jsonl').open() as src, signals.open('x') as out:
         for line in src:
             if json.loads(line)['strategy'] == args.strategy:
