@@ -1,10 +1,26 @@
+import sqlite3
 import unittest
 
-from positions import snapshot
+from positions import discover, snapshot
 from scores import score
 
 
 class ScoreTests(unittest.TestCase):
+    def test_discover_respects_time_and_skips_partial_and_complete(self):
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript('''CREATE TABLE trades(wallet,ts,first_seen_ms);
+            CREATE TABLE snapshots(wallet,complete);
+            INSERT INTO snapshots VALUES ('A',0), ('b',1);''')
+        samples = [('a',1,1000), ('b',1,1000), ('C',1,1000), ('d',1,1000),
+                   ('late',1,1001), ('future',2,1000)]
+        db.executemany('INSERT INTO trades VALUES (?,?,?)', samples*10+[('rare',1,1000)])
+        picked = discover(db, db, 10, 1000)
+        self.assertEqual(set(picked), {'c','d'})
+        self.assertEqual(discover(db, db, 1, 1000), picked[:1])
+        db.execute('INSERT INTO snapshots VALUES (?,0)', (picked[0],))
+        self.assertEqual(discover(db, db, 10, 1000), picked[1:])
+
     def test_pages(self):
         def get(params):
             token = params.get('cursor', '1')
