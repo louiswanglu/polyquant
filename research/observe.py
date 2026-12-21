@@ -39,15 +39,15 @@ def disk_ok(root, reserve=20*GIB, cap=30*GIB):
             sum(p.stat().st_size for p in root.rglob('*') if p.is_file()) < cap)
 
 
-def invoke(*command, timeout=180):
-    proc = subprocess.run(list(map(str, command)), capture_output=True, timeout=timeout)
+def invoke(*command):
+    proc = subprocess.run(list(map(str, command)), capture_output=True, timeout=180)
     if proc.returncode:
         raise RuntimeError(proc.stderr.decode(errors='replace')[-400:] or f'exit {proc.returncode}')
     return proc.stdout, (proc.stderr or proc.stdout).decode(errors='replace')[-400:].strip()
 
 
-def script(name, *args, timeout=180):
-    return invoke(sys.executable, f'research/{name}.py', *args, timeout=timeout)
+def script(name, *args):
+    return invoke(sys.executable, f'research/{name}.py', *args)
 
 
 def tasks(frozen, key):
@@ -69,7 +69,7 @@ def tasks(frozen, key):
 
     def report():
         output, _ = script('run', '--strategy', 'consensus', '--scores', frozen,
-                           '--fee-bps', 10, '--paper-fee', '0.005', timeout=600)
+                           '--fee-bps', 10, '--paper-fee', '0.005')
         return output.decode().strip()
 
     return {
