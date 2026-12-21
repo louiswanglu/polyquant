@@ -21,6 +21,7 @@ fn init(db: &Connection) -> Result<()> {
             UNIQUE(tx,wallet,token,side,price,size,ts));
         CREATE INDEX IF NOT EXISTS by_wallet ON trades(wallet,ts);
         CREATE INDEX IF NOT EXISTS by_time ON trades(ts);
+        CREATE INDEX IF NOT EXISTS by_token ON trades(token);
         CREATE TABLE IF NOT EXISTS progress(
             mode TEXT PRIMARY KEY, cursor TEXT, watermark INTEGER, pending INTEGER,
             finished INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 0);
@@ -359,6 +360,20 @@ mod tests {
             db.query_row("SELECT count(*) FROM trades", [], |r| r.get::<_, i64>(0))?,
             1
         );
+        Ok(())
+    }
+
+    #[test]
+    fn init_keeps_summary_indexes() -> Result<()> {
+        let db = db();
+        let mut statement = db.prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type='index' AND tbl_name='trades' AND name LIKE 'by_%' ORDER BY name",
+        )?;
+        let names = statement
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        assert_eq!(names, ["by_time", "by_token", "by_wallet"]);
         Ok(())
     }
 }
