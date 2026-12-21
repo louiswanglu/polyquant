@@ -70,7 +70,6 @@ def capture(db, start, end, fetch=rpc, *, headers=None):
     logs = fetch('eth_getLogs', [dict(address=EXCHANGE, topics=[MATCH],
                                      fromBlock=hex(start), toBlock=hex(end))])
     seen = time.time_ns() // 1_000_000
-    db.execute('PRAGMA journal_mode=WAL')
     db.execute('''CREATE TABLE IF NOT EXISTS matches(tx TEXT,idx INTEGER,wallet TEXT,token TEXT,
         side TEXT,price TEXT,size TEXT,ts INTEGER,block_hash TEXT,height INTEGER,seen_ms INTEGER,
         raw TEXT,PRIMARY KEY(tx,idx))''')
@@ -167,7 +166,7 @@ def main():
     if args.sync is not None and not 1 <= args.sync <= 20:
         p.error('expected 1..20 batches')
     archive = Path('data/trades.sqlite').resolve().as_uri()+'?mode=ro'
-    with closing(sqlite3.connect('file:data/polygon.sqlite', uri=True, timeout=30)) as db:
+    with closing(sqlite3.connect('file:data/polygon.sqlite', uri=True)) as db:
         db.execute('ATTACH DATABASE ? AS archive', (archive,))
         if not args.compare_only:
             if int(rpc('eth_chainId', []),16) != 137:
