@@ -75,9 +75,12 @@ def trades(path):
         db.execute('BEGIN')
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trades'").fetchone():
             return '<p>未找到成交表 · 未知</p>'
-        count, wallets, tokens, start, end = db.execute('''
-            SELECT count(*), count(DISTINCT lower(wallet)), count(DISTINCT token), min(ts), max(ts)
-            FROM trades''').fetchone()
+        # Separate aggregates let SQLite use its indexes for each count/min/max.
+        # One combined count(DISTINCT token) scan of a multi-GB archive is slow.
+        count = db.execute('SELECT count(*) FROM trades').fetchone()[0]
+        wallets = db.execute('SELECT count(DISTINCT lower(wallet)) FROM trades').fetchone()[0]
+        tokens = db.execute('SELECT count(*) FROM (SELECT DISTINCT token FROM trades)').fetchone()[0]
+        start, end = db.execute('SELECT min(ts), max(ts) FROM trades').fetchone()
         summary = cards({'成交笔数': f'{count:,}', '独立钱包': f'{wallets:,}', '资产数': f'{tokens:,}'})
         if start is None or end is None:
             return summary + '<p>覆盖时间 · 未知</p>'
