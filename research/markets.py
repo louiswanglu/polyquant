@@ -74,6 +74,7 @@ def init(db):
         category TEXT NOT NULL, event_id TEXT, payout TEXT CHECK(payout IN ('0','1')),
         outcome TEXT NOT NULL, raw TEXT NOT NULL,
         PRIMARY KEY(condition,token,observed_ms))''')
+    db.execute('PRAGMA journal_mode=WAL')
 
 
 def visible(db, condition, token, as_of_ms):
@@ -140,7 +141,7 @@ def main():
     if args.limit < 1 or args.ttl < 0:
         parser.error('limit must be positive and ttl nonnegative')
     archive = Path('data/trades.sqlite').resolve().as_uri() + '?mode=ro'
-    with closing(sqlite3.connect('file:data/markets.sqlite', uri=True)) as db:
+    with closing(sqlite3.connect('file:data/markets.sqlite', uri=True, timeout=30)) as db:
         db.execute('ATTACH DATABASE ? AS archive', (archive,))
         init(db)
         pairs = pending(db, time.time_ns() // 1_000_000, args.ttl * 1000, args.limit)
