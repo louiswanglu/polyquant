@@ -81,3 +81,9 @@ class DashboardTest(unittest.TestCase):
     def test_malformed(self):
         with self.assertRaises(ValueError):
             render(signals_path=self.save('signal', []))
+
+    def test_settled_unfilled_is_named_not_unknown(self):
+        paper = self.save('paper', dict(status='settled_unfilled'))
+        page = render(paper_path=paper)
+        self.assertIn('已结算未成交</dt><dd>1', page)
+        self.assertNotIn('未知状态', page)

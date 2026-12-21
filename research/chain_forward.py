@@ -1,17 +1,22 @@
 """Independent Polygon consensus paper trial; no API feed or order transport."""
 
 from contextlib import closing
-from hashlib import sha256
 import json
-from pathlib import Path
 import sqlite3
 import time
 
 from chain_screen import screen
 from forward import cycle
 from observe import ROOT, atomic, disk_ok, lock
-from run import experiment
+from run import experiment, remeasure
 from settlement import retire
+
+
+def configuration(frozen):
+    return remeasure(experiment('polygon_consensus', frozen, None, 10, '0.005'),
+                     ('chain_screen', 'chain_forward', 'forward', 'polygon', 'books',
+                      'observe', 'run', 'settlement'),
+                     source='polygon_shadow')
 
 
 def candidates(chain, markets, pool, enrolled):
@@ -24,18 +29,15 @@ def candidates(chain, markets, pool, enrolled):
 def main():
     frozen = (ROOT/'scores.jsonl').read_bytes()
     pool = [json.loads(line) for line in frozen.splitlines()]
-    spec = experiment('polygon_consensus', frozen, None, 10, '0.005')['config']
-    spec['source'] = 'polygon_shadow'
-    for module in ('chain_screen','chain_forward','forward','polygon'):
-        spec['modules'][module] = sha256(Path(__file__).with_name(module+'.py').read_bytes()).hexdigest()
-    key = sha256(json.dumps(spec,sort_keys=True).encode()).hexdigest()
+    config = configuration(frozen)
+    key = config['experiment_id']
     folder = ROOT/('polygon-consensus-'+key)
     folder.mkdir(exist_ok=True)
     with (ROOT/'polygon-consensus.lock').open('a') as stream, closing(sqlite3.connect(folder/'paper.sqlite')) as db:
         lock(stream)
         meta = folder/'experiment.json'
         if not meta.exists():
-            atomic(meta,json.dumps(dict(config=spec,experiment_id=key,enrolled_ms=time.time_ns()//1000000)).encode())
+            atomic(meta,json.dumps(dict(**config,enrolled_ms=time.time_ns()//1000000)).encode())
         enrolled = json.loads(meta.read_text())['enrolled_ms']
         tip, next_check = None, 0
         lines = []

@@ -12,14 +12,19 @@ import books
 from observe import ROOT, atomic, disk_ok, lock, script
 from paper import tick, export
 from replay import Config, replay, read_rows
-from run import evidence, experiment
+from run import evidence, experiment, remeasure
+
+
+def configuration(strategy, frozen):
+    return remeasure(experiment(strategy, frozen, None, 10, '0.005'),
+                     ('forward', 'books', 'observe', 'run'))
 
 
 def cycle(db, directory, lines, enrolled, fetch=books.fetch, clock=books.now_ms, *, strategy='single'):
     rows = []
     for line in lines:
         s = json.loads(line)
-        if s['strategy'] == strategy and s['ts_ms'] >= enrolled:
+        if s['strategy'] == strategy and s['ts_ms'] > enrolled:
             rows.append(s)
     identities = {s['token']:s['condition'] for s in rows}
     if any(identities[s['token']] != s['condition'] for s in rows):
@@ -53,7 +58,7 @@ def main():
     strategy = parser.parse_args().strategy
     group = 'control' if strategy == 'single' else 'paired-consensus'
     frozen = ROOT/'scores.jsonl'
-    config = experiment(strategy, frozen.read_bytes(), None, 10, '0.005')
+    config = configuration(strategy, frozen.read_bytes())
     directory = ROOT/(group+'-'+config['experiment_id'])
     directory.mkdir(exist_ok=True)
     with (ROOT/(group+'.lock')).open('a') as stream, closing(sqlite3.connect(directory/'paper.sqlite')) as db:

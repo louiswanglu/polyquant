@@ -10,6 +10,10 @@ import sys
 import time
 
 
+def digest(content):
+    return sha256(content).hexdigest()
+
+
 def experiment(strategy, scores, clusters, fee_bps, paper_fee):
     fee = Decimal(paper_fee) if paper_fee is not None else None
     if fee is not None and (not fee.is_finite() or not 0 <= fee <= 1):
@@ -17,8 +21,6 @@ def experiment(strategy, scores, clusters, fee_bps, paper_fee):
     if fee is not None and (len(fee.as_tuple().digits) > 18 or fee.as_tuple().exponent < -18):
         raise ValueError('paper fee precision exceeds 18 digits')
 
-    def digest(content):
-        return sha256(content).hexdigest()
     config = dict(strategy=strategy, scores_sha256=digest(scores),
                   clusters_sha256=digest(clusters) if clusters is not None else None,
                   fee_bps=fee_bps, paper_fee=str(fee.normalize()) if fee else ('0' if fee is not None else None),
@@ -26,6 +28,15 @@ def experiment(strategy, scores, clusters, fee_bps, paper_fee):
                   modules={name: digest(Path(__file__).with_name(name+'.py').read_bytes())
                            for name in ('signals', 'paper', 'markout', 'markets', 'replay')})
     return dict(config=config, experiment_id=digest(json.dumps(config, sort_keys=True).encode()))
+
+
+def remeasure(config, names, **changes):
+    """Return a copy of an experiment whose ID also covers the named research modules."""
+    spec = dict(config['config'], **changes)
+    spec['modules'] = dict(config['config']['modules'])
+    for name in names:
+        spec['modules'][name] = digest(Path(__file__).with_name(name+'.py').read_bytes())
+    return dict(config=spec, experiment_id=digest(json.dumps(spec, sort_keys=True).encode()))
 
 
 def run(script, *args, out=None):

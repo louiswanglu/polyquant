@@ -1,6 +1,6 @@
 import unittest
 
-from run import evidence, experiment
+from run import evidence, experiment, remeasure
 
 
 class ExperimentTest(unittest.TestCase):
@@ -37,3 +37,13 @@ class ExperimentTest(unittest.TestCase):
         for fee in ('-1', 'NaN', 'Infinity', '2'):
             with self.assertRaises(ValueError):
                 experiment('single', b'pool', None, 10, fee)
+
+    def test_remeasure_extends_without_mutating(self):
+        original = experiment('single', b'pool', None, 10, '0.005')
+        extended = remeasure(original, ('forward', 'books'), source='test')
+        self.assertEqual(set(extended['config']['modules']) - set(original['config']['modules']),
+                         {'forward', 'books'})
+        self.assertNotIn('forward', original['config']['modules'])
+        self.assertNotIn('source', original['config'])
+        self.assertEqual(extended['config']['source'], 'test')
+        self.assertNotEqual(original['experiment_id'], extended['experiment_id'])

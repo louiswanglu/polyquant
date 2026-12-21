@@ -143,7 +143,8 @@ def paper(path):
             yield row
 
     top = ranking(observed(), 'ts_ms')
-    labels = {'open': '持仓', 'closed': '已平仓', 'rejected': '已拒绝'}
+    labels = {'open': '持仓', 'closed': '已平仓', 'rejected': '已拒绝',
+              'settled_unfilled': '已结算未成交'}
     summary = {label: counts[status] for status, label in labels.items()}
     if set(counts) - set(labels):
         summary['未知状态'] = sum(n for status, n in counts.items() if status not in labels)

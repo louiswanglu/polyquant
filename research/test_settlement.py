@@ -34,3 +34,20 @@ class SettlementTest(unittest.TestCase):
             self.db.execute('UPDATE paper SET due=NULL')
             return [self.market],70000
         self.assertEqual(retire(self.db,70000,race),[])
+
+    def test_old_unresolved_rows_do_not_starve_later_ones(self):
+        for i in range(25):
+            row = dict(id=f'old{i}', status='open', exit_failures=1, exit_ms=None, due_ms=100,
+                       condition=f'stale{i}', token='2', event_id='e', entry_price='0.7',
+                       shares='10', net_usd=None)
+            self.db.execute('INSERT INTO paper VALUES(?,?,?)', (row['id'], 100, json.dumps(row)))
+        calls = []
+        def stop_at_unresolved(conditions, resolved):
+            calls.append(conditions)
+            if conditions[0].startswith('stale'):
+                return [dict(self.market, conditionId=conditions[0], closed=False)], 70000
+            return [self.market], 70000
+        result = retire(self.db, 70000, stop_at_unresolved)
+        self.assertEqual([r['id'] for r in result], ['s'])
+        self.assertEqual(len(calls), 26)
+        self.assertIn(['m'], calls)

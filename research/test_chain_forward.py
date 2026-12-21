@@ -2,10 +2,18 @@ import json
 import sqlite3
 import unittest
 
-from chain_forward import candidates
+from chain_forward import candidates, configuration
 
 
 class ChainForwardTest(unittest.TestCase):
+    def test_configuration_pins_chain_modules(self):
+        config = configuration(b'pool')
+        self.assertEqual(config['config']['strategy'], 'polygon_consensus')
+        self.assertEqual(config['config']['source'], 'polygon_shadow')
+        for name in ('chain_screen', 'chain_forward', 'forward', 'polygon', 'books',
+                     'observe', 'run', 'settlement'):
+            self.assertIn(name, config['config']['modules'])
+
     def test_verified_only_and_separate_experiment(self):
         db = sqlite3.connect(':memory:')
         self.addCleanup(db.close)

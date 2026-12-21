@@ -11,6 +11,13 @@ import sqlite3
 from fee_audit import audit
 
 
+COMPATIBLE = ('scores_sha256', 'clusters_sha256', 'shares', 'hold_seconds', 'fee_bps', 'paper_fee')
+
+
+def compatible(api, chain):
+    return all(api[k] == chain[k] for k in COMPATIBLE)
+
+
 def compare(api, chain, start, end, price):
     groups = defaultdict(lambda: [[], []])
     counts, pairs = Counter(), []
@@ -25,14 +32,15 @@ def compare(api, chain, start, end, price):
             counts['api_only' if left else 'chain_only'] += 1
         else:
             a,b = left[0],right[0]
-            if any(r['status']!='closed' or r['exit_ms']>end for r in (a,b)):
+            if any(r['status']!='closed' or r.get('exit_ms') is None or r['exit_ms']>end for r in (a,b)):
                 counts['incomplete'] += 1
                 continue
-            if D(a['shares']) != D(b['shares']) or a['hold_seconds']!=b['hold_seconds']:
+            if (D(a['shares']) != D(b['shares']) or a['hold_seconds']!=b['hold_seconds']
+                    or a.get('fee_per_share') != b.get('fee_per_share')):
                 counts['different_terms'] += 1
                 continue
             x,y = price(a),price(b)
-            if any(r['estimated_net_usd'] is None for r in (x,y)):
+            if any(r.get('estimated_net_usd') is None or r.get('stress_net_usd') is None for r in (x,y)):
                 counts['unknown_cost'] += 1
                 continue
             counts['matched'] += 1
@@ -62,7 +70,7 @@ def main():
     args=p.parse_args()
     a,x,left=load(args.api,'consensus')
     b,y,right=load(args.chain,'polygon_consensus')
-    if any(a[k]!=b[k] for k in ('scores_sha256','clusters_sha256','shares','hold_seconds','paper_fee')):
+    if not compatible(a,b):
         p.error('incompatible cohorts')
     start=max(x['enrolled_ms'],y['enrolled_ms'])
     end=min(x['heartbeat_ms'],y['heartbeat_ms'])

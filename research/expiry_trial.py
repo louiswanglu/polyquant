@@ -43,7 +43,8 @@ def compare(rows, start, classify, price):
     effects = {}
     for field in ('estimated_net_usd','stress_net_usd'):
         observed = original[field]
-        # A skipped trade contributes zero, but no observations are not a zero return.
+        # A skipped trade contributes zero, so an empty kept group has a zero
+        # policy return; no baseline observations still must not be read as zero.
         policy = filtered[field] if kept else Decimal(0)
         effects[field] = policy-observed if complete and observed is not None and policy is not None else None
     return dict(start_ms=start, signals=len(baseline), kept=len(kept), buckets=dict(buckets),

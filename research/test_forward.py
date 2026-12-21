@@ -4,10 +4,29 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
-from forward import cycle
+from forward import configuration, cycle
 
 
 class ForwardTest(unittest.TestCase):
+    def test_equal_enrollment_timestamp_is_not_forward(self):
+        with TemporaryDirectory() as tmp:
+            db = sqlite3.connect(':memory:')
+            self.addCleanup(db.close)
+            lines = [json.dumps(dict(id='a', ts_ms=100, strategy='single', strategy_version='0.5.0',
+                                     condition='c', token='1', event_id='e', category='crypto',
+                                     train_end_ms=1))]
+            def fetch(token, market):
+                self.fail('unexpected book request')
+            result = cycle(db, Path(tmp), lines, 100, fetch, lambda: 5000)
+            self.assertEqual(result['signals'], 0)
+            self.assertEqual(db.execute('SELECT count(*) FROM paper').fetchone()[0], 0)
+
+    def test_configuration_covers_forward_and_books(self):
+        config = configuration('single', b'pool')
+        for name in ('forward', 'books', 'observe', 'run'):
+            self.assertIn(name, config['config']['modules'])
+        self.assertEqual(config['config']['strategy'], 'single')
+
     def test_enrollment_delay_recovery_and_replay(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp)
