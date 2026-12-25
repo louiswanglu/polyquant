@@ -1,0 +1,20 @@
+[Unit]
+Description=PolyQuant V6 direct Polygon paper observation
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/polyquant-sports/v6
+ExecStart=/home/ubuntu/polyquant-sports/v6/target/release/v6_direct collect --root /home/ubuntu/polyquant-sports/v6/data --selection /home/ubuntu/polyquant-sports/v4/data/selection.json --v5 /home/ubuntu/polyquant-sports/v5/data/forward.sqlite
+UMask=0077
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/ubuntu/polyquant-sports/v6/data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1 @@
+{"protocol": "ladder-endpoint-v1", "start_ms": 1798101514874, "tokens": 20, "full_roster_sha256": "9d78872960c5a1b0fb6afd51c6d1f0e71b82b2b440a61d859ccb9ab4cbb63899", "roster_sha256": "774b338b7e63551d4abf6432788498e9d0c4139a83fabd1ebd7def2ac02edf4c", "endpoints": ["https://clob.polymarket.com/books", "https://clob.polymarket.com/book"]}

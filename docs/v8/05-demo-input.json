@@ -1,0 +1,113 @@
+{
+  "manifest": {
+    "run": "demo-01",
+    "schema_v": 1,
+    "phase": "demo",
+    "lane": "market",
+    "asof_ms": 1800000001500,
+    "subscriptions": [
+      {
+        "condition": "match-a",
+        "token": "left",
+        "planned_ms": 1799999999100,
+        "requested_ms": 1799999999300,
+        "ack_ms": 1799999999500
+      },
+      {
+        "condition": "match-a",
+        "token": "right",
+        "planned_ms": 1799999999100,
+        "requested_ms": 1799999999300,
+        "ack_ms": 1799999999500
+      }
+    ]
+  },
+  "messages": [
+    {
+      "v": 1,
+      "run": "demo-01",
+      "kind": "market",
+      "source": "demo",
+      "key": "[\"match-a\",1]",
+      "src_ms": 1799999999000,
+      "recv_ms": 1799999999000,
+      "known_ms": 1799999999000,
+      "body": {
+        "event": "game-a",
+        "condition": "match-a",
+        "tokens": [
+          "left",
+          "right"
+        ],
+        "segment": "demo",
+        "start_ms": 1800001800000,
+        "confirmed_ms": 1799999999000,
+        "open": true,
+        "rules": "two-outcome",
+        "min_u": 1000000000,
+        "rate_u": 0,
+        "revision": 1
+      }
+    },
+    {
+      "v": 1,
+      "run": "demo-01",
+      "kind": "book",
+      "source": "demo",
+      "key": "[\"match-a\",\"left\",\"a\",1]",
+      "src_ms": 1800000000000,
+      "recv_ms": 1800000000000,
+      "known_ms": 1800000000000,
+      "body": {
+        "condition": "match-a",
+        "token": "left",
+        "asks": [
+          [
+            500000000,
+            808000000000
+          ]
+        ],
+        "bids": [
+          [
+            490000000,
+            8000000000
+          ]
+        ],
+        "epoch": "a",
+        "book_seq": 1,
+        "complete": true,
+        "exchange_ms": 1800000000000
+      }
+    },
+    {
+      "v": 1,
+      "run": "demo-01",
+      "kind": "book",
+      "source": "demo",
+      "key": "[\"match-a\",\"right\",\"a\",1]",
+      "src_ms": 1800000000000,
+      "recv_ms": 1800000000000,
+      "known_ms": 1800000000000,
+      "body": {
+        "condition": "match-a",
+        "token": "right",
+        "asks": [
+          [
+            510000000,
+            800000000000
+          ]
+        ],
+        "bids": [
+          [
+            500000000,
+            8000000000
+          ]
+        ],
+        "epoch": "a",
+        "book_seq": 1,
+        "complete": true,
+        "exchange_ms": 1800000000000
+      }
+    }
+  ]
+}

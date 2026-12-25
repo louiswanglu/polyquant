@@ -1,0 +1,20 @@
+[Unit]
+Description=PolyQuant V7 independent paper observation
+After=network-online.target polyquant-v6-direct.service polyquant-v5-monitor.service polyquant-v6-ws.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/polyquant-sports/v7
+ExecStart=/home/ubuntu/polyquant-sports/v7/v7 paper /home/ubuntu/polyquant-sports /home/ubuntu/polyquant-sports/v7/data/forward.v7db 100000 0
+UMask=0077
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/ubuntu/polyquant-sports/v7/data
+
+[Install]
+WantedBy=multi-user.target

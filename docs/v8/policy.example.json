@@ -1,0 +1,145 @@
+{
+  "spec": "v8-design-2",
+  "schema_v": 1,
+  "dash_v": 1,
+  "mode": "synthetic",
+  "live": false,
+  "network": false,
+  "write_existing": false,
+  "release": false,
+  "limits": {
+    "day_ms": 86400000,
+    "scale": 1000000000,
+    "source_max_ms": 12000,
+    "book_max_ms": 1500,
+    "window_ms": 1500,
+    "before_start_ms": 60000,
+    "market_lead_ms": 1800000,
+    "copy_horizons_ms": [
+      0,
+      5000,
+      15000,
+      30000,
+      60000
+    ],
+    "execution_delta_ms": [
+      0,
+      250,
+      500,
+      1000,
+      2000
+    ],
+    "fixed_budgets_usd": [
+      100,
+      200,
+      500,
+      1000,
+      2500,
+      5000
+    ],
+    "capital_usd": [
+      100000,
+      250000,
+      500000,
+      1000000
+    ],
+    "primary_capital_usd": 100000,
+    "strict_gt_u": 100000000000,
+    "full_tolerance_u": 10000000,
+    "min_events_per_day": 101,
+    "hit_lower_u": 750000000,
+    "wilson_z_milli": 2576,
+    "history_days": 180,
+    "min_history": 100,
+    "band_u": 50000000,
+    "depth_denominator": 4,
+    "buffer_u": 5000000,
+    "min_edge_bps": 300,
+    "cap_abs_u": 20000000,
+    "cap_relative_bps": 300,
+    "exposure_bps": {
+      "event": 50,
+      "cluster": 200,
+      "segment": 500,
+      "total": 2000,
+      "rolling_loss": 200,
+      "pnl_stop": 1000
+    },
+    "odds_max_ms": 60000,
+    "odds_span_ms": 30000,
+    "consensus_ms": 120000
+  },
+  "synthetic_pilot": {
+    "max_events": 100,
+    "max_subscriptions": 200,
+    "max_requests": 600,
+    "max_duration_ms": 600000,
+    "queue_messages": 2000,
+    "queue_bytes": 8388608,
+    "max_message_bytes": 4096,
+    "requests_per_second": 5
+  },
+  "study": {
+    "phases_days": [
+      28,
+      180,
+      180,
+      30,
+      14
+    ],
+    "seed": 81001,
+    "resamples": 10000,
+    "arms": [
+      "BASE",
+      "COPY",
+      "FAST",
+      "AGREE",
+      "PRICE",
+      "FUSION",
+      "MKT",
+      "PAIR"
+    ],
+    "primary": "COPY-BASE",
+    "extra_arms": [
+      "MIX"
+    ],
+    "evidence": "INSUFFICIENT"
+  },
+  "dashboard": {
+    "bind": "127.0.0.1",
+    "ttl_ms": 60000,
+    "page_rows": 50,
+    "role": "DENY",
+    "routes": [
+      "overview",
+      "markets",
+      "wallets",
+      "wallet",
+      "flow",
+      "signals",
+      "orders",
+      "positions",
+      "strategies",
+      "capital",
+      "pairs",
+      "health",
+      "risk",
+      "experiments"
+    ]
+  },
+  "required_before_observation": {
+    "source_contract": null,
+    "identity_map": null,
+    "cluster_approval": null,
+    "scope_and_holdout": null,
+    "fee_revision": null,
+    "release_manifest": null,
+    "start_utc": null,
+    "end_utc": null,
+    "resource_plan": null,
+    "storage_and_retention": null,
+    "read_only_access": null,
+    "independent_review": null,
+    "owner_approval": null
+  }
+}

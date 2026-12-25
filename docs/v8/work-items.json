@@ -1,0 +1,2005 @@
+{
+  "version": "v8-design-2",
+  "order": "serial",
+  "state_file": "independent review ledger outside source tree",
+  "items": [
+    {
+      "id": "T01",
+      "title": "输入单位与信封",
+      "depends_on": [],
+      "spec": "tasks.md#L7",
+      "allowed_files": [
+        "research/v8_types.py",
+        "research/test_v8_types.py"
+      ],
+      "interface": "parse(raw_text) → msg（建字典前拒绝任意层重复键）；units(text) → int；validate(msg) → {ok,reason}；make_key(parts) → str。",
+      "implement": "先写单位转换，再做严格键集合和类型校验，最后核对复合键。只接受契约六种 kind；递归拒绝未知字段；空 cluster 只能为 null。",
+      "assert": "100.000000001 → 100000000001；100.0000000001、True、1e2、重复键、known<recv 全拒绝；两个含分隔符的不同键不碰撞。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_types.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T02",
+      "title": "隔离库与幂等写入",
+      "depends_on": [
+        "T01"
+      ],
+      "spec": "tasks.md#L16",
+      "allowed_files": [
+        "research/v8_store.py",
+        "research/test_v8_store.py"
+      ],
+      "interface": "init(db,manifest)；append_batch(db,stream,items) → {inserted,duplicate,conflict}；load_after(db,seq,limit)；commit_results(db,stream,last_seq,watermark_ms,rows)；read_window(db,start_ms,end_ms,asof_ms,cut_id) → 按表名分组的行。 同时暴露不自行提交的 write_in_tx(db,stream,items)，见12。",
+      "implement": "按契约建立表、唯一键、索引与事务。测试用临时新库，输出严格按seq。重复消息保留首见；冲突只记故障并隔离，不更新内容。",
+      "assert": "同批两次 1→1；同键改价冲突1；在写事实后推进水位前注入异常，两者都回滚；错误schema拒绝；关闭再打开水位相同。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_store.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T03",
+      "title": "赛程与事件唯一身份",
+      "depends_on": [
+        "T02"
+      ],
+      "spec": "tasks.md#L25",
+      "allowed_files": [
+        "research/v8_identity.py",
+        "research/test_v8_identity.py"
+      ],
+      "interface": "catalog(messages,at_ms) → {by_condition,rejected}；resolve_trade(msg,catalog) → {ok,event,reason}。",
+      "implement": "取当时已知最新且唯一版本，要求未开赛、开放、两个不同token、规则与时间明确；按赛事ID合并衍生盘口。跨源交易按标准核对。",
+      "assert": "同场主盘和衍生盘只计1场；相同队伍第二场不同ID计2场；token错配、同版本改开赛时间、冲突区块、未来版本均不能改变过去判定。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_identity.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T04",
+      "title": "订阅状态与盘口缓存",
+      "depends_on": [
+        "T03"
+      ],
+      "spec": "tasks.md#L34",
+      "allowed_files": [
+        "research/v8_book.py",
+        "research/test_v8_book.py"
+      ],
+      "interface": "step(state,msg) → state；inspect_book(state,target,now_ms) → {status,reason,flags,book_seq_ref,age_ms}。",
+      "implement": "按condition和token隔离。先校验是否应订阅，再区分是否确有记录，再检查epoch、连续性、盘口和时钟。缓存只留最新完整版本及失效状态；未知不能退到旧快照。",
+      "assert": "合法年龄1500ms可用、1501拒绝；确认前1ms拒绝；断序后旧簿不可用，重新同步全量才能恢复；空卖盘与无快照不同。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_book.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T05",
+      "title": "固定精度深度",
+      "depends_on": [
+        "T04"
+      ],
+      "spec": "tasks.md#L43",
+      "allowed_files": [
+        "research/v8_depth.py",
+        "research/test_v8_depth.py"
+      ],
+      "interface": "fill(asks,ref_u,rate_u,min_u,budget_u,lower_u=None) → {state,reason,cost_u,fee_u,shares_u,worst_u}。",
+      "implement": "逐行实现契约第5节；整数二分，不用浮点；区分错误数据与有效零；无成交时worst_u=null。读 src/bin/v7/depth.rs 作对照，不调用运行引擎。",
+      "assert": "必须逐条跑 04-fixtures.json 的 depth 数组；另测最高价恰好在cap、超过1单位、坏尾档、可用量不足最小量、含费预算绝不超。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_depth.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T06",
+      "title": "创建目标与有界时间窗",
+      "depends_on": [
+        "T05"
+      ],
+      "spec": "tasks.md#L52",
+      "allowed_files": [
+        "research/v8_targets.py",
+        "research/test_v8_targets.py"
+      ],
+      "interface": "plan(lane,market,signal,ref_u) → targets；advance(target,state,now_ms) → WAIT 或终态。",
+      "implement": "按契约第4节生成目标；赛程档0，跟单五档。按(due,target)稳定排序；每个目标锁定首个合格簿；过期写最终缺测原因，未满窗保持WAIT。",
+      "assert": "5秒档在4999ms没有报价，5000ms可取；6500ms到达太迟；较晚更便宜的簿不能替换。开赛前恰好60秒拒绝。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_targets.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T07",
+      "title": "首个离线端到端闭环",
+      "depends_on": [
+        "T06"
+      ],
+      "spec": "tasks.md#L61",
+      "allowed_files": [
+        "research/v8_replay.py",
+        "research/test_v8_replay.py"
+      ],
+      "interface": "run(messages,manifest,db) → {targets,quotes,fills,faults}。",
+      "implement": "只接收已解析合成消息，合并定时器与消息推进：到stop先超时，同毫秒先消费已排定消息的seq再处理due；等待中的目标每条消息后检查。将目标、终态和六档结果同事务落库；未到期不强行结算。 直接读取05标准输入，按 manifest.subscriptions 的三个时刻推进订阅状态，禁止一开始就视为已确认。 支持manifest.lane=market或copy；copy仅用调用者传入的已筛选trade，T07不自行挑钱包。",
+      "assert": "按04中的walkthrough构造一场两侧，核对每档和事件数；乱序旧消息不回填，进程重启结果一致。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_replay.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T08",
+      "title": "首份容量与缺测报告",
+      "depends_on": [
+        "T07"
+      ],
+      "spec": "tasks.md#L70",
+      "allowed_files": [
+        "research/v8_report.py",
+        "research/test_v8_report.py"
+      ],
+      "interface": "summarize(db,start_ms,end_ms,asof_ms,cut_id) → dict；render(summary) → str。",
+      "implement": "按03的分母字典输出版本、窗口、完整性、失败漏斗、两侧深度、覆盖上下界；只允许白名单字段，禁止透出token、原始错误、钱包、路径。",
+      "assert": "105条：102缺测、1零、2超过100，覆盖3/105，上下界2到104；无母集时比例null。合成标识哨兵不能出现在输出。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_report.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T09",
+      "title": "可重复运行的离线入口",
+      "depends_on": [
+        "T08"
+      ],
+      "spec": "tasks.md#L79",
+      "allowed_files": [
+        "research/v8_cli.py",
+        "research/test_v8_cli.py"
+      ],
+      "interface": "main(argv) → exit_code；仅支持 demo 和 inspect-demo。",
+      "implement": "demo只读内置合成样例，在指定空临时目录建库；inspect-demo只读验证同一demo库并重算。未知选项拒绝，不接受URL、运行目录或任意SQL；报告输出按键排序。",
+      "assert": "新目录demo成功，inspect-demo重算相同；非空目录demo、错误版本、缺必填项返回非0。重复两次不得新增记录。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_cli.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T10",
+      "title": "全赛程母集与来源接口",
+      "depends_on": [
+        "T09"
+      ],
+      "spec": "tasks.md#L88",
+      "allowed_files": [
+        "research/v8_universe.py",
+        "research/test_v8_universe.py"
+      ],
+      "interface": "page(items,cursor,seen) → {events,next,complete,rejected}；schedule(events,asof_ms) → targets。",
+      "implement": "先做离线分页模拟器，核对体育分类、固定窗口、开赛时间、二元主盘、赛程ID；登记所有不合格原因；缺页不补零。参考 research/v7_ladder.py 的市场解析及边界，不以成交页充当全市场。",
+      "assert": "两页重复赛事、循环游标、漏页、延期、主盘缺失、同赛衍生盘口；任何覆盖断档日标unknown。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_universe.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T11",
+      "title": "公开行情适配与可观测性",
+      "depends_on": [
+        "T10"
+      ],
+      "spec": "tasks.md#L97",
+      "allowed_files": [
+        "research/v8_feed.py",
+        "research/test_v8_feed.py"
+      ],
+      "interface": "normalize(raw,received_ms) → messages；reduce_subscription(state,notice) → state。",
+      "implement": "先仅接受合成原始样例，做订阅计划、申请、确认、首帧、断序、失效和重新同步。记录请求预算、排队、被丢弃数；WS与REST分开，不合并伪帧。参考 research/pregame_breadth.py 的 ws_snapshot/evaluate_depth。",
+      "assert": "缺确认、旧首帧、重连、超限、错误身份、乱序、重复帧；每项均产生唯一原因。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_feed.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T12",
+      "title": "公开只读试采的保护逻辑",
+      "depends_on": [
+        "T11"
+      ],
+      "spec": "tasks.md#L106",
+      "allowed_files": [
+        "research/v8_pilot.py",
+        "research/test_v8_pilot.py"
+      ],
+      "interface": "preflight(manifest,environment) → blockers；consume(source,limits,clock) → summary。",
+      "implement": "先实现不可联网的假来源和可控时钟；默认禁用。明确最大赛事、订阅、请求、时长、队列、磁盘下限；任一未写拒绝。触顶停止新增，保留故障与水位。",
+      "assert": "模拟429、断流、低磁盘、上游身份变更及超时均停止；假来源记录调用次数，拒绝时必须为0。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_pilot.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T13",
+      "title": "交易去重与行为档案",
+      "depends_on": [
+        "T12"
+      ],
+      "spec": "tasks.md#L115",
+      "allowed_files": [
+        "research/v8_wallet.py",
+        "research/test_v8_wallet.py"
+      ],
+      "interface": "merge_trade(state,msg)；profile(history,cutoff_ms) → features。",
+      "implement": "仅用截止前已见且已核验消息，按簇、赛事和两结果分别累积可见买卖份额；按02规则输出频率、反向、减仓和覆盖标志。",
+      "assert": "跨源重复成交一次；同交易不同log分开；缺起始库存不能断言净持仓；未来卖出不剔除过去信号。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T14",
+      "title": "独立资格与钱包组合",
+      "depends_on": [
+        "T13"
+      ],
+      "spec": "tasks.md#L124",
+      "allowed_files": [
+        "research/v8_selection.py",
+        "research/test_v8_selection.py"
+      ],
+      "interface": "eligible(history,candidate,at_ms) → {n,w,lower_u,reason}；rank(candidates,events,limit) → ranked。",
+      "implement": "实现02的Wilson与逐时组合净增，不读终局排名。常数与研究清单比对，按臂重建占场。",
+      "assert": "99胜/99仍冷启动；100胜/100通过下界；同毫秒结算不可用；新增独有1但抢占10应为−9，不能入选。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_selection.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T15",
+      "title": "慢衰减和独立共识",
+      "depends_on": [
+        "T14"
+      ],
+      "spec": "tasks.md#L133",
+      "allowed_files": [
+        "research/v8_signals.py",
+        "research/test_v8_signals.py"
+      ],
+      "interface": "emit(state,msg,arm) → []或信号；pair(rows,left,right) → summary。",
+      "implement": "按02的单钱包、共识和高频规则，信号冻结在首次满足时；不同延迟使用独立目标。配对报告同时列缺测、左右独有和剔除最大簇。",
+      "assert": "同簇多钱包只一票；反向不算；超过窗口不追认；同场第二票晚到不能使用首票价格；相同数量/成本不满足时不报优势。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_signals.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T16",
+      "title": "外部定价与基线",
+      "depends_on": [
+        "T15"
+      ],
+      "spec": "tasks.md#L142",
+      "allowed_files": [
+        "research/v8_pricing.py",
+        "research/test_v8_pricing.py"
+      ],
+      "interface": "fair(market,quotes,at_ms) → {p_u,groups,reason}；score(predictions) → {n,brier,baseline}。",
+      "implement": "按02去水与对齐，模拟两家独立来源；先输出校准研究，不产生资格。参考 src/bin/v7/odds.rs 的规则验证。",
+      "assert": "2.00/2.00为0.5；同上游多品牌仅1组；交换主客、加时不一致、过期、时间穿越全部拒绝。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_pricing.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T17",
+      "title": "结构性价差研究",
+      "depends_on": [
+        "T16"
+      ],
+      "spec": "tasks.md#L151",
+      "allowed_files": [
+        "research/v8_pairs.py",
+        "research/test_v8_pairs.py"
+      ],
+      "interface": "check_pair(a,b,rules,budget_u) → {matched_u,margin_u,stress_u,reason}。",
+      "implement": "首版仅同条件互补两腿；按相同份额计算费用、深度和压力。不同场、相邻线和跨平台组合一律不支持。",
+      "assert": "0.48+0.49，零费100份、容量足够、预算充足时缓冲后2.50美元；一腿缺测不可配对；一腿仅50份时不可按100份算。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_pairs.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T18",
+      "title": "四档独立预算与结算",
+      "depends_on": [
+        "T17"
+      ],
+      "spec": "tasks.md#L160",
+      "allowed_files": [
+        "research/v8_portfolio.py",
+        "research/test_v8_portfolio.py"
+      ],
+      "interface": "budget(state,signal,capital_u,at_ms) → int；settle(state,result) → delta。",
+      "implement": "只做合成或隔离反事实。按02第5节逐事件复算；记录部分成交、拒绝、现金和可见结算，保持每档独立。",
+      "assert": "10万本金单场≤500；亏损停机边界、并发双信号、未结算占用、重复结算、同毫秒不释放、错误结果隔离。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_portfolio.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T19",
+      "title": "独立复算与阶段报告",
+      "depends_on": [
+        "T18"
+      ],
+      "spec": "tasks.md#L169",
+      "allowed_files": [
+        "research/v8_audit.py",
+        "research/test_v8_audit.py"
+      ],
+      "interface": "audit(inputs,results,manifest) → {ok,blockers,metrics,proofs}。",
+      "implement": "独立重算去重、费用、资金守恒、命中率及核心指标；不得直接调用生产评分函数作为第二份证据。输出03报告和反例差异，拒绝过期、版本错配和缺少水位。 T19另输出逐表证据 proofs（见11批准投影），无单表证明不得交付该明细。",
+      "assert": "伪造多1笔、改1单位费用、同赛事重复、未来结算、全损压力转负、零分母和缺1日均不得给出通过。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_audit.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T20",
+      "title": "只读研究面板投影",
+      "depends_on": [
+        "T19"
+      ],
+      "spec": "tasks.md#L178",
+      "allowed_files": [
+        "research/v8_view.py",
+        "research/test_v8_view.py"
+      ],
+      "interface": "project(approved_summary) → sections；render_text(sections) → str。",
+      "implement": "只消费已验证的脱敏报告，按03栏目构建静态文本。研究和正式纸仓分列，标明时区、缺测与过期；不改现有GUI、不启动服务。",
+      "assert": "快照失败只显示不可用；模型0成交但有观察时不得显示无信号；四档金额不能相加；不泄露ID。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_view.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "T21",
+      "title": "全链路集成与最终交接",
+      "depends_on": [
+        "T20"
+      ],
+      "spec": "tasks.md#L186",
+      "allowed_files": [
+        "research/v8_pipeline.py",
+        "research/test_v8_pipeline.py"
+      ],
+      "interface": "simulate(manifest,streams,db_factory) → {market,arms,audit,view,blockers}。只允许 synthetic；db_factory为测试传入的隔离库工厂。 合成初始库存、关联簇映射及审核分区由streams旁表传入，见07；不依赖未来W卡代码。",
+      "implement": "T12保护→T10/11标准化→T01/02入库→T03/04身份盘口→T13画像→T14仅用训练段选名单并锁定→T15/16/17分臂→T06/07目标及T05逐档→T18预算和结算→T08/19汇总复算→T20只读投影。逐时推进，不预读未来。T07只接收该臂已筛选的触发信号和公用行情，T19合并各臂输出。",
+      "assert": "A组无历史→cold_start；B组独立生成100场已在信号前核验、同组全胜、预热零未结的可执行观察，再送一次合格BUY、于触发和30秒各提供05左侧同价同量快照、报价合规且距开赛足够。运行前冻结合成名单；新事件四档均只能花101美元、202份，胜时各自净收益101美元。两个固定500美元档均部分成交，价差必须null。另设一例同价0.50、展示4000份、零费，两侧各按500美元买满1000份时单位成本差0，不能跨档相加。移除30秒快照，慢侧MISSING；把第100场结算改到信号同毫秒则冷启动；伪造一笔收益必须INVALID。测试只验证机械逻辑，不是策略通过。",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_pipeline.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S01",
+      "title": "输入守卫",
+      "depends_on": [
+        "T21"
+      ],
+      "spec": "06-sources.md#L41",
+      "allowed_files": [
+        "research/v8_sources_frame.py",
+        "research/test_v8_sources_frame.py"
+      ],
+      "interface": "decode(frame)→dict",
+      "implement": "检查重复键、时钟、原词法再转单位",
+      "assert": "数量0.000000001→1，1e-9→拒绝",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_frame.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S02",
+      "title": "请求预算",
+      "depends_on": [
+        "S01"
+      ],
+      "spec": "06-sources.md#L42",
+      "allowed_files": [
+        "research/v8_sources_limits.py",
+        "research/test_v8_sources_limits.py"
+      ],
+      "interface": "reserve(state,t,limits)→dict",
+      "implement": "汇总共享窗口再预占，缺限额停",
+      "assert": "10秒限2，0和1已发，9999再发→停止",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_limits.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S03",
+      "title": "全页扫描",
+      "depends_on": [
+        "S02"
+      ],
+      "spec": "06-sources.md#L43",
+      "allowed_files": [
+        "research/v8_sources_pages.py",
+        "research/test_v8_sources_pages.py"
+      ],
+      "interface": "scan(pages,limits)→dict",
+      "implement": "固定版本追游标并登记每页",
+      "assert": "两页均返游标a→unknown",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_pages.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S04",
+      "title": "赛事映射",
+      "depends_on": [
+        "S03"
+      ],
+      "spec": "06-sources.md#L44",
+      "allowed_files": [
+        "research/v8_sources_market.py",
+        "research/test_v8_sources_market.py"
+      ],
+      "interface": "markets(rows,schedule,proof)→Batch",
+      "implement": "先对场次再核规则费用，送T10",
+      "assert": "同场主盘和衍生盘各1→分母1",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_market.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S05",
+      "title": "锚点追溯",
+      "depends_on": [
+        "S04"
+      ],
+      "spec": "06-sources.md#L45",
+      "allowed_files": [
+        "research/v8_sources_trades.py",
+        "research/test_v8_sources_trades.py"
+      ],
+      "interface": "poll(pages,anchor)→dict",
+      "implement": "校验钱包与秒序，补页只找锚",
+      "assert": "首页秒12，次页旧锚秒10→候选仅12000ms",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_trades.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S06",
+      "title": "成交核验",
+      "depends_on": [
+        "S05"
+      ],
+      "spec": "06-sources.md#L46",
+      "allowed_files": [
+        "research/v8_sources_verify.py",
+        "research/test_v8_sources_verify.py"
+      ],
+      "interface": "verify(rows,logs)→Batch",
+      "implement": "逐日志核身份量价与终局，按T13去重",
+      "assert": "同tx两条已证日志索引2和3→2笔，缺索引→0笔",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_verify.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S07",
+      "title": "盘口同步",
+      "depends_on": [
+        "S06"
+      ],
+      "spec": "06-sources.md#L47",
+      "allowed_files": [
+        "research/v8_sources_book.py",
+        "research/test_v8_sources_book.py"
+      ],
+      "interface": "reduce(state,frame)→Batch",
+      "implement": "按资产消费确认和全簿，断序通知T04失效",
+      "assert": "同代序号7到9→gap且旧簿不可用",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_book.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S08",
+      "title": "结算核验",
+      "depends_on": [
+        "S07"
+      ],
+      "spec": "06-sources.md#L48",
+      "allowed_files": [
+        "research/v8_sources_result.py",
+        "research/test_v8_sources_result.py"
+      ],
+      "interface": "resolve(market,row,proof)→Batch",
+      "implement": "对顺序、终局与支付，送T18",
+      "assert": "已关且支付0.5和0.5→0条结算",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_result.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S09",
+      "title": "赔率对齐",
+      "depends_on": [
+        "S08"
+      ],
+      "spec": "06-sources.md#L49",
+      "allowed_files": [
+        "research/v8_sources_odds.py",
+        "research/test_v8_sources_odds.py"
+      ],
+      "interface": "align(market,rows,groups)→Batch",
+      "implement": "按名称配两侧并交T16查组",
+      "assert": "两品牌同组均2.00和2.00→odds_unknown",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_odds.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "S10",
+      "title": "假源串接",
+      "depends_on": [
+        "S09"
+      ],
+      "spec": "06-sources.md#L50",
+      "allowed_files": [
+        "research/v8_sources_replay.py",
+        "research/test_v8_sources_replay.py"
+      ],
+      "interface": "replay(source,manifest,clock)→dict",
+      "implement": "先T12再逐帧汇集前卡批次，验证T01并报缺口",
+      "assert": "缺磁盘下限→0次调用，首请求429→1次即停",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_sources_replay.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W01",
+      "title": "五路归并",
+      "depends_on": [
+        "S10"
+      ],
+      "spec": "07-wallets.md#L46",
+      "allowed_files": [
+        "research/v8_wallet_discovery.py",
+        "research/test_v8_wallet_discovery.py"
+      ],
+      "interface": "discover(hits,window)→list[Candidate]",
+      "implement": "验窗去重，留首见与渠道集合",
+      "assert": "A五路各1条且榜单重复1条→1候选五渠道",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_discovery.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W02",
+      "title": "历史覆盖",
+      "depends_on": [
+        "W01"
+      ],
+      "spec": "07-wallets.md#L47",
+      "allowed_files": [
+        "research/v8_wallet_pages.py",
+        "research/test_v8_wallet_pages.py"
+      ],
+      "interface": "cover(pages,window,limits)→Coverage",
+      "implement": "沿游标查范围，截断二分，共享预算",
+      "assert": "一毫秒窗仍截断→complete=false",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_pages.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W03",
+      "title": "流水归一",
+      "depends_on": [
+        "W02"
+      ],
+      "spec": "07-wallets.md#L48",
+      "allowed_files": [
+        "research/v8_wallet_flows.py",
+        "research/test_v8_wallet_flows.py"
+      ],
+      "interface": "normalize(messages,flows)→list[Flow]",
+      "implement": "调T13合成交，按引用排除派生行",
+      "assert": "同笔买3跨源两次附转入3→仅买3",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_flows.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W04",
+      "title": "初始证据",
+      "depends_on": [
+        "W03"
+      ],
+      "spec": "07-wallets.md#L49",
+      "allowed_files": [
+        "research/v8_wallet_seed.py",
+        "research/test_v8_wallet_seed.py"
+      ],
+      "interface": "seed(snapshot,coverage,t)→Seed",
+      "implement": "检查锚点可见性、两侧和历史标志",
+      "assert": "t=10快照11才可用→unknown",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_seed.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W05",
+      "title": "库存操作",
+      "depends_on": [
+        "W04"
+      ],
+      "spec": "07-wallets.md#L50",
+      "allowed_files": [
+        "research/v8_wallet_inventory.py",
+        "research/test_v8_wallet_inventory.py"
+      ],
+      "interface": "apply_pair(position,flow)→Position",
+      "implement": "校验双腿后原子写入并标结构变化",
+      "assert": "(0,0)拆5再合2→(3,3)零票",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_inventory.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W06",
+      "title": "独立分组",
+      "depends_on": [
+        "W05"
+      ],
+      "spec": "07-wallets.md#L51",
+      "allowed_files": [
+        "research/v8_wallet_clusters.py",
+        "research/test_v8_wallet_clusters.py"
+      ],
+      "interface": "group(mapping,pairs,t)→Groups",
+      "implement": "按版本并组，继承留出，查独立对",
+      "assert": "A与B同组且B留出→全组留出",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_clusters.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W07",
+      "title": "方向判定",
+      "depends_on": [
+        "W06"
+      ],
+      "spec": "07-wallets.md#L52",
+      "allowed_files": [
+        "research/v8_wallet_direction.py",
+        "research/test_v8_wallet_direction.py"
+      ],
+      "interface": "step(state,flow,groups)→Position",
+      "implement": "先查簇风险再更新余额和历史标志",
+      "assert": "已证零买3卖3再买1→first_buy、reduce、mixed",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_direction.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W08",
+      "title": "复制档案",
+      "depends_on": [
+        "W07"
+      ],
+      "spec": "07-wallets.md#L53",
+      "allowed_files": [
+        "research/v8_wallet_copy.py",
+        "research/test_v8_wallet_copy.py"
+      ],
+      "interface": "describe(history,targets,ledger,t)→CopyStats",
+      "implement": "关联T13画像与T18成本，分臂计场",
+      "assert": "两场成本100D和100D+1→严格大单1场",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_copy.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W09",
+      "title": "冻结迁移",
+      "depends_on": [
+        "W08"
+      ],
+      "spec": "07-wallets.md#L54",
+      "allowed_files": [
+        "research/v8_wallet_lifecycle.py",
+        "research/test_v8_wallet_lifecycle.py"
+      ],
+      "interface": "transition(state,facts,t)→Lifecycle",
+      "implement": "校验阶段边界与审核，追加隔离原因",
+      "assert": "冻结2席后1席断档→隔离1补位0",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_lifecycle.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "W10",
+      "title": "样本审计",
+      "depends_on": [
+        "W09"
+      ],
+      "spec": "07-wallets.md#L55",
+      "allowed_files": [
+        "research/v8_wallet_audit.py",
+        "research/test_v8_wallet_audit.py"
+      ],
+      "interface": "summarize(stats,limits)→dict",
+      "implement": "核预算，按臂按日折叠赛事，输出缺口",
+      "assert": "同日101笔严格大单含1场重复且其余独立→100场差1",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_wallet_audit.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P01",
+      "title": "冻结队列",
+      "depends_on": [
+        "W10"
+      ],
+      "spec": "08-models.md#L39",
+      "allowed_files": [
+        "research/v8_models_cohort.py",
+        "research/test_v8_models_cohort.py"
+      ],
+      "interface": "cohort(manifest,versions,at_ms) → dict",
+      "implement": "校验03D和留出再按可见版本列登记分母",
+      "assert": "10簇含4退出→登记10、退出4",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_cohort.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P02",
+      "title": "时点样本",
+      "depends_on": [
+        "P01"
+      ],
+      "spec": "08-models.md#L40",
+      "allowed_files": [
+        "research/v8_models_sample.py",
+        "research/test_v8_models_sample.py"
+      ],
+      "interface": "sample(events,stream,cutoff) → list",
+      "implement": "逐时占场并隔离标签，复放前缀",
+      "assert": "第100场结算与信号同毫秒→n=99",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_sample.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P03",
+      "title": "冷组收缩",
+      "depends_on": [
+        "P02"
+      ],
+      "spec": "08-models.md#L41",
+      "allowed_files": [
+        "research/v8_models_cold.py",
+        "research/test_v8_models_cold.py"
+      ],
+      "interface": "cold(a,N,W,n,w) → dict",
+      "implement": "检查胜数范围后逐级整除",
+      "assert": "500000000,20,14,5,4→P2=640000000",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_cold.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P04",
+      "title": "簇净流",
+      "depends_on": [
+        "P03"
+      ],
+      "spec": "08-models.md#L42",
+      "allowed_files": [
+        "research/v8_models_flow.py",
+        "research/test_v8_models_flow.py"
+      ],
+      "interface": "flow(votes,anchor,fit) → dict",
+      "implement": "去触发簇和重复票再封顶归一",
+      "assert": "独立正1000负500美元→F=0、票数2",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_flow.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P05",
+      "title": "赔率校准",
+      "depends_on": [
+        "P04"
+      ],
+      "spec": "08-models.md#L43",
+      "allowed_files": [
+        "research/v8_models_odds.py",
+        "research/test_v8_models_odds.py"
+      ],
+      "interface": "calibrate(r,bins) → dict",
+      "implement": "拒绝未知后按冻结桶收缩",
+      "assert": "r=.5D、桶20场12胜→550000000",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_odds.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P06",
+      "title": "随机消融",
+      "depends_on": [
+        "P05"
+      ],
+      "spec": "08-models.md#L44",
+      "allowed_files": [
+        "research/v8_models_controls.py",
+        "research/test_v8_models_controls.py"
+      ],
+      "interface": "controls(rows,signs) → list",
+      "implement": "固定样本逐次换方向再平均平方损失",
+      "assert": "P2=.5D、单票正负各500次、y=1→随机损失.2504",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_controls.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P07",
+      "title": "衰减配对",
+      "depends_on": [
+        "P06"
+      ],
+      "spec": "08-models.md#L45",
+      "allowed_files": [
+        "research/v8_models_decay.py",
+        "research/test_v8_models_decay.py"
+      ],
+      "interface": "decay(probes) → dict",
+      "implement": "同信号匹配双满并单列缺测",
+      "assert": "0秒满、30秒缺→快独有1、差null",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_decay.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P08",
+      "title": "快速反证",
+      "depends_on": [
+        "P07"
+      ],
+      "spec": "08-models.md#L46",
+      "allowed_files": [
+        "research/v8_models_falsify.py",
+        "research/test_v8_models_falsify.py"
+      ],
+      "interface": "bounds(known,unknown,complete) → dict",
+      "implement": "完整母集先算配对上界",
+      "assert": "已配90未知9完整→上界99、INSUFFICIENT",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_falsify.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P09",
+      "title": "家族校正",
+      "depends_on": [
+        "P08"
+      ],
+      "spec": "08-models.md#L47",
+      "allowed_files": [
+        "research/v8_models_stats.py",
+        "research/test_v8_models_stats.py"
+      ],
+      "interface": "adjust(family,pairs) → list",
+      "implement": "按日算符号概率并作Holm截停",
+      "assert": "两项假族p=.03和.04→首项超.025、均不拒绝",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_stats.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "P10",
+      "title": "漂移摘要",
+      "depends_on": [
+        "P09"
+      ],
+      "spec": "08-models.md#L48",
+      "allowed_files": [
+        "research/v8_models_drift.py",
+        "research/test_v8_models_drift.py"
+      ],
+      "interface": "drift(reference,blocks) → dict",
+      "implement": "逐块核对分母并输出脱敏告警",
+      "assert": "缺失率5%升至15%→告警、不重训",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_models_drift.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E01",
+      "title": "到达时钟",
+      "depends_on": [
+        "P10"
+      ],
+      "spec": "09-execution.md#L32",
+      "allowed_files": [
+        "research/v8_risk_clock.py",
+        "research/test_v8_risk_clock.py"
+      ],
+      "interface": "arrive(target,quote,stream,delta_ms) → dict",
+      "implement": "固定检查水位，推进到达并重验原窗",
+      "assert": "check=1000、stop=1250、延迟250→MISSING",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_clock.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E02",
+      "title": "竞争撤量",
+      "depends_on": [
+        "E01"
+      ],
+      "spec": "09-execution.md#L33",
+      "allowed_files": [
+        "research/v8_risk_depth.py",
+        "research/test_v8_risk_depth.py"
+      ],
+      "interface": "stress(book,limits,mode) → dict",
+      "implement": "验全簿再减量截价，按层调用T05",
+      "assert": "0.50展示808份预算500，基线、竞争、撤量→成本101、50.5、0",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_depth.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E03",
+      "title": "合并占场",
+      "depends_on": [
+        "E02"
+      ],
+      "spec": "09-execution.md#L34",
+      "allowed_files": [
+        "research/v8_risk_merge.py",
+        "research/test_v8_risk_merge.py"
+      ],
+      "interface": "merge(candidates,history) → list",
+      "implement": "逐时去重，占场后判资格，留冲突原因",
+      "assert": "同场先物理非零n=99后反向n=120→冷启动1、冲突1、开仓0",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_merge.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E04",
+      "title": "相关上限",
+      "depends_on": [
+        "E03"
+      ],
+      "spec": "09-execution.md#L35",
+      "allowed_files": [
+        "research/v8_risk_group.py",
+        "research/test_v8_risk_group.py"
+      ],
+      "interface": "headroom(positions,signal,capital_u) → dict",
+      "implement": "逐簇全计，相关组按事件去重再限额",
+      "assert": "本金10万，同组双簇单笔未结1900→G=1900、组余100",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_group.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E05",
+      "title": "四本重算",
+      "depends_on": [
+        "E04"
+      ],
+      "spec": "09-execution.md#L36",
+      "allowed_files": [
+        "research/v8_risk_books.py",
+        "research/test_v8_risk_books.py"
+      ],
+      "interface": "allocate(states,attempts) → list",
+      "implement": "各本消费严格早于到达的释放，串行重算并扣款",
+      "assert": "空账四本首笔预算→500、1250、2500、5000；仅深度101→各花101",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_books.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E06",
+      "title": "双腿存活",
+      "depends_on": [
+        "E05"
+      ],
+      "spec": "09-execution.md#L37",
+      "allowed_files": [
+        "research/v8_risk_pair.py",
+        "research/test_v8_risk_pair.py"
+      ],
+      "interface": "survive(pair,stream,budget_u) → dict",
+      "implement": "同量核费并复查一秒后覆盖与单腿损失",
+      "assert": "0.48和0.49各可取100份，后一腿复查缺簿→初净差2.5、最坏损失49、存活未知",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_pair.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E07",
+      "title": "买盘估值",
+      "depends_on": [
+        "E06"
+      ],
+      "spec": "09-execution.md#L38",
+      "allowed_files": [
+        "research/v8_risk_mark.py",
+        "research/test_v8_risk_mark.py"
+      ],
+      "interface": "mark(position,book,asof_ms) → dict",
+      "implement": "逐档扣费，分列未覆盖和缺测",
+      "assert": "持100份，买价0.40展示240份→覆盖60、回收24、余40估零",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_mark.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E08",
+      "title": "争议核销",
+      "depends_on": [
+        "E07"
+      ],
+      "spec": "09-execution.md#L39",
+      "allowed_files": [
+        "research/v8_risk_settle.py",
+        "research/test_v8_risk_settle.py"
+      ],
+      "interface": "reconcile(position,notices) → list",
+      "implement": "争议锁定，解除后核验终局并去重",
+      "assert": "成本60持100份，争议后解除再两次报胜→先占60、仅派100一次、净40",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_settle.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E09",
+      "title": "守恒审计",
+      "depends_on": [
+        "E08"
+      ],
+      "spec": "09-execution.md#L40",
+      "allowed_files": [
+        "research/v8_risk_audit.py",
+        "research/test_v8_risk_audit.py"
+      ],
+      "interface": "verify(inputs,flows) → dict",
+      "implement": "独立重建费用、现金及未结，定位首错步",
+      "assert": "本金10万开仓101→现金99899、占101；现金多1最小单位→INVALID",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_audit.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "E10",
+      "title": "收益反证",
+      "depends_on": [
+        "E09"
+      ],
+      "spec": "09-execution.md#L41",
+      "allowed_files": [
+        "research/v8_risk_return.py",
+        "research/test_v8_risk_return.py"
+      ],
+      "interface": "report(books,asof_ms) → dict",
+      "implement": "分账聚合并重做全损、去簇和组合压力",
+      "assert": "已结成本100净赚20、未结30→已结ROI为20%、全损ROI为−10/130",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_risk_return.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O01",
+      "title": "冻结校验",
+      "depends_on": [
+        "E10"
+      ],
+      "spec": "10-operations.md#L50",
+      "allowed_files": [
+        "research/v8_ops_release.py",
+        "research/test_v8_ops_release.py"
+      ],
+      "interface": "check(release:dict,expected:dict)→dict",
+      "implement": "逐字段核对版本组合和清单，列出冲突",
+      "assert": "仅schema_v从1变2→拒绝且报告schema_v",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_release.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O02",
+      "title": "写权围栏",
+      "depends_on": [
+        "O01"
+      ],
+      "spec": "10-operations.md#L51",
+      "allowed_files": [
+        "research/v8_ops_lease.py",
+        "research/test_v8_ops_lease.py"
+      ],
+      "interface": "fence(lease:dict,claim:dict,now_ms:int)→dict",
+      "implement": "按分片查持有者、代次、期限，拒绝旧代",
+      "assert": "当前代4、请求代3且未过期→拒写",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_lease.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O03",
+      "title": "容量预检",
+      "depends_on": [
+        "O02"
+      ],
+      "spec": "10-operations.md#L52",
+      "allowed_files": [
+        "research/v8_ops_capacity.py",
+        "research/test_v8_ops_capacity.py"
+      ],
+      "interface": "size(plan:dict)→dict",
+      "implement": "汇总角色预算，按保留期计算磁盘与余量",
+      "assert": "上例145 GiB→不足，146 GiB→磁盘通过",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_capacity.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O04",
+      "title": "基线判定",
+      "depends_on": [
+        "O03"
+      ],
+      "spec": "10-operations.md#L53",
+      "allowed_files": [
+        "research/v8_ops_bench.py",
+        "research/test_v8_ops_bench.py"
+      ],
+      "interface": "assess(rounds:list,limits:dict)→dict",
+      "implement": "算最近秩、最小吞吐、积压和排空，再逐门检查",
+      "assert": "μ=200、p99=251ms→积压1000、排空10秒、延迟不通过",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_bench.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O05",
+      "title": "全局限流",
+      "depends_on": [
+        "O04"
+      ],
+      "spec": "10-operations.md#L54",
+      "allowed_files": [
+        "research/v8_ops_guard.py",
+        "research/test_v8_ops_guard.py"
+      ],
+      "interface": "admit(state:dict,limits:dict,t:int)→dict",
+      "implement": "先查T12停因再移出窗外时间并预占",
+      "assert": "已发0到4ms各一次，t=999→拒；独立案例t=1000→准",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_guard.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O06",
+      "title": "告警归并",
+      "depends_on": [
+        "O05"
+      ],
+      "spec": "10-operations.md#L55",
+      "allowed_files": [
+        "research/v8_ops_alert.py",
+        "research/test_v8_ops_alert.py"
+      ],
+      "interface": "reduce_alert(state:dict,sample:dict)→dict",
+      "implement": "更新连续次数和事件状态，返回通知计划",
+      "assert": "队列1600/2000连续4次→仅第3次通知P2",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_alert.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O07",
+      "title": "快照隔离",
+      "depends_on": [
+        "O06"
+      ],
+      "spec": "10-operations.md#L56",
+      "allowed_files": [
+        "research/v8_ops_view.py",
+        "research/test_v8_ops_view.py"
+      ],
+      "interface": "gate(snapshot:dict,access:dict,now_ms:int)→dict",
+      "implement": "用假T20投影核入口、只读权限、摘要与年龄",
+      "assert": "合法快照年龄59999ms→可读，60000ms→不可用",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_view.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O08",
+      "title": "一致切点",
+      "depends_on": [
+        "O07"
+      ],
+      "spec": "10-operations.md#L57",
+      "allowed_files": [
+        "research/v8_ops_cut.py",
+        "research/test_v8_ops_cut.py"
+      ],
+      "interface": "seal(cut:dict,inventory:list)→dict",
+      "implement": "对齐屏障及清单，逐件核对复读摘要",
+      "assert": "输入序号90、分库消费91→不可用",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_cut.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O09",
+      "title": "恢复演练",
+      "depends_on": [
+        "O08"
+      ],
+      "spec": "10-operations.md#L58",
+      "allowed_files": [
+        "research/v8_ops_restore.py",
+        "research/test_v8_ops_restore.py"
+      ],
+      "interface": "drill(cuts:list,fault_ms:int,proof:dict)→dict",
+      "implement": "倒序选完整代，比对未结及T19假证据，算双目标",
+      "assert": "最近代坏、前代距故障901秒、耗时300秒→RPO失败",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_restore.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "O10",
+      "title": "发布停机",
+      "depends_on": [
+        "O09"
+      ],
+      "spec": "10-operations.md#L59",
+      "allowed_files": [
+        "research/v8_ops_runbook.py",
+        "research/test_v8_ops_runbook.py"
+      ],
+      "interface": "transition(state:dict,event:dict,gates:dict)→dict",
+      "implement": "汇总前卡判定，依状态返回有序动作及禁令",
+      "assert": "排空满30秒仍余1批→隔离、回滚未提交批、禁止切写",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_ops_runbook.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D01",
+      "title": "快照校验",
+      "depends_on": [
+        "O10"
+      ],
+      "spec": "11-dashboard.md#L52",
+      "allowed_files": [
+        "research/v8_dash_schema.py",
+        "research/test_v8_dash_schema.py"
+      ],
+      "interface": "validate(snapshot,now_ms)→dict",
+      "implement": "核版本、白名单、时钟与唯一键",
+      "assert": "now=expires=9000→过期拒收",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_schema.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D02",
+      "title": "批准投影",
+      "depends_on": [
+        "D01"
+      ],
+      "spec": "11-dashboard.md#L53",
+      "allowed_files": [
+        "research/v8_dash_project.py",
+        "research/test_v8_dash_project.py"
+      ],
+      "interface": "project(summary,extra)→dict",
+      "implement": "映射03区块并隔离缺表",
+      "assert": "profile缺失→不可用而非0钱包",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_project.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D03",
+      "title": "窗口查询",
+      "depends_on": [
+        "D02"
+      ],
+      "spec": "11-dashboard.md#L54",
+      "allowed_files": [
+        "research/v8_dash_query.py",
+        "research/test_v8_dash_query.py"
+      ],
+      "interface": "query(rows,params)→dict",
+      "implement": "校窗、稳定排序、汇总后分页",
+      "assert": "51行取第2页→1行且total=51",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_query.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D04",
+      "title": "权限入口",
+      "depends_on": [
+        "D03"
+      ],
+      "spec": "11-dashboard.md#L55",
+      "allowed_files": [
+        "research/v8_dash_access.py",
+        "research/test_v8_dash_access.py"
+      ],
+      "interface": "authorize(identity,route,scope)→int",
+      "implement": "先验范围再查角色和字段",
+      "assert": "V访问wallet→403无明细",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_access.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D05",
+      "title": "原子缓存",
+      "depends_on": [
+        "D04"
+      ],
+      "spec": "11-dashboard.md#L56",
+      "allowed_files": [
+        "research/v8_dash_cache.py",
+        "research/test_v8_dash_cache.py"
+      ],
+      "interface": "lookup(state,key,now_ms)→dict",
+      "implement": "分权限缓存、换代清理、失败封闭",
+      "assert": "新版校验失败→503无旧值",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_cache.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D06",
+      "title": "查询分派",
+      "depends_on": [
+        "D05"
+      ],
+      "spec": "11-dashboard.md#L57",
+      "allowed_files": [
+        "research/v8_dash_api.py",
+        "research/test_v8_dash_api.py"
+      ],
+      "interface": "handle(request,source)→dict",
+      "implement": "注入假来源并串接鉴权和分页",
+      "assert": "重复page=1与2→400",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_api.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D07",
+      "title": "页面骨架",
+      "depends_on": [
+        "D06"
+      ],
+      "spec": "11-dashboard.md#L58",
+      "allowed_files": [
+        "research/v8_dash_shell.py",
+        "research/test_v8_dash_shell.py"
+      ],
+      "interface": "shell(route,response)→str",
+      "implement": "生成导航、状态、焦点及表格替代",
+      "assert": "360px且503→单列仅错误和重试正文",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_shell.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D08",
+      "title": "供给观察",
+      "depends_on": [
+        "D07"
+      ],
+      "spec": "11-dashboard.md#L59",
+      "allowed_files": [
+        "research/v8_dash_supply.py",
+        "research/test_v8_dash_supply.py"
+      ],
+      "interface": "supply(route,data)→str",
+      "implement": "实现前六页，按场折叠并核漏斗",
+      "assert": "102未知1失败2成功→覆盖3/105上下界2至104",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_supply.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D09",
+      "title": "组合比较",
+      "depends_on": [
+        "D08"
+      ],
+      "spec": "11-dashboard.md#L60",
+      "allowed_files": [
+        "research/v8_dash_portfolio.py",
+        "research/test_v8_dash_portfolio.py"
+      ],
+      "interface": "portfolio(route,data)→str",
+      "implement": "实现orders至pairs，隔离臂档和配对",
+      "assert": "四档各101美元→四列101无404总额",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_portfolio.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "D10",
+      "title": "诊断联验",
+      "depends_on": [
+        "D09"
+      ],
+      "spec": "11-dashboard.md#L61",
+      "allowed_files": [
+        "research/v8_dash_review.py",
+        "research/test_v8_dash_review.py"
+      ],
+      "interface": "review(route,data)→str",
+      "implement": "补末三页并以假入口串验14页",
+      "assert": "10万本金P为负1万→停开；旧sid换代→409",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_dash_review.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R01",
+      "title": "版本与参数加载",
+      "depends_on": [
+        "D10"
+      ],
+      "spec": "12-integration.md#L79",
+      "allowed_files": [
+        "research/v8_release_config.py",
+        "research/test_v8_release_config.py"
+      ],
+      "interface": "load(policy,run_manifest)",
+      "implement": "校验schema、整数范围、未知键和冻结副本；模板的null不能授予权限",
+      "assert": "network=true或缺primary→拒绝，不创建目录",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_config.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R02",
+      "title": "分片与持久化",
+      "depends_on": [
+        "R01"
+      ],
+      "spec": "12-integration.md#L80",
+      "allowed_files": [
+        "research/v8_release_archive.py",
+        "research/test_v8_release_archive.py"
+      ],
+      "interface": "write_batch(namespace,records,barrier)",
+      "implement": "建独立副库、唯一键与只追加版本，按12规定事务及故障处理",
+      "assert": "同键重复2次计1；主库已提交副库崩溃→全局切点不前移",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_archive.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R03",
+      "title": "采集输入边界",
+      "depends_on": [
+        "R02"
+      ],
+      "spec": "12-integration.md#L81",
+      "allowed_files": [
+        "research/v8_release_ingress.py",
+        "research/test_v8_release_ingress.py"
+      ],
+      "interface": "ingest(frame,adapter,clock,quota)",
+      "implement": "接S组、O05和T02；先计费再解析，验完写入；单源超限不绕到其他来源",
+      "assert": "缺任何批准项→请求0；虚拟第6个同秒请求被挡",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_ingress.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R04",
+      "title": "赛程覆盖对账",
+      "depends_on": [
+        "R03"
+      ],
+      "spec": "12-integration.md#L82",
+      "allowed_files": [
+        "research/v8_release_census.py",
+        "research/test_v8_release_census.py"
+      ],
+      "interface": "reconcile(schedule,feed,window)",
+      "implement": "分开采样范围与已核验母集，事件按身份表合并；分日标记缺页",
+      "assert": "72与125重叠71→126；缺最后页时不得称全市场",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_census.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R05",
+      "title": "身份和初始库存接线",
+      "depends_on": [
+        "R04"
+      ],
+      "spec": "12-integration.md#L83",
+      "allowed_files": [
+        "research/v8_release_evidence.py",
+        "research/test_v8_release_evidence.py"
+      ],
+      "interface": "build_context(snapshot,flows,mapping,t)",
+      "implement": "串联W01–07，按最早可证时刻供给T13，不用当前归属回填",
+      "assert": "晚到零库存不能追认首次买入；同簇两票只计一票",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_evidence.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R06",
+      "title": "样本投影防穿越",
+      "depends_on": [
+        "R05"
+      ],
+      "spec": "12-integration.md#L84",
+      "allowed_files": [
+        "research/v8_release_prefix.py",
+        "research/test_v8_release_prefix.py"
+      ],
+      "interface": "asof(stream,t,seq)",
+      "implement": "按可见时间和seq截断，给选择、定价和执行各自的只读前缀",
+      "assert": "同毫秒seq=9的信号不得看seq=10，新结算不能释放本毫秒预算",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_prefix.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R07",
+      "title": "训练与名单封存",
+      "depends_on": [
+        "R06"
+      ],
+      "spec": "12-integration.md#L85",
+      "allowed_files": [
+        "research/v8_release_freeze.py",
+        "research/test_v8_release_freeze.py"
+      ],
+      "interface": "seal_roster(cohort,events,budget)",
+      "implement": "重算候选净增，输出匿名排序、冻结时间和留出隔离，禁止回写名单",
+      "assert": "最大净增0→空推荐；退出不补席；留出混入→INVALID",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_freeze.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R08",
+      "title": "全臂调度",
+      "depends_on": [
+        "R07"
+      ],
+      "spec": "12-integration.md#L86",
+      "allowed_files": [
+        "research/v8_release_orchestrator.py",
+        "research/test_v8_release_orchestrator.py"
+      ],
+      "interface": "tick(manifest,inputs,barrier)",
+      "implement": "先做BASE/COPY，再AGREE/FAST/FUSION；隔离MKT、PRICE、PAIR和P组，按水位推进",
+      "assert": "相同一场在两个研究臂各可记1次，主臂日计数仍为1",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_orchestrator.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R09",
+      "title": "执行与组合分库",
+      "depends_on": [
+        "R08"
+      ],
+      "spec": "12-integration.md#L87",
+      "allowed_files": [
+        "research/v8_release_scenarios.py",
+        "research/test_v8_release_scenarios.py"
+      ],
+      "interface": "apply(targets,scenario,capital)",
+      "implement": "T18和E全流程按本金、臂、情景、horizon完全隔离，MIX只用原信号",
+      "assert": "500ms竞价消失→仅该情景减少；2秒压力档超时且不计有效零",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_scenarios.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R10",
+      "title": "结算与冲正隔离",
+      "depends_on": [
+        "R09"
+      ],
+      "spec": "12-integration.md#L88",
+      "allowed_files": [
+        "research/v8_release_close.py",
+        "research/test_v8_release_close.py"
+      ],
+      "interface": "post(resolutions,cut)",
+      "implement": "T18、E08与E09串联，保存冲突证据，不删除原结算或原成交",
+      "assert": "重复兑付只入账一次，矛盾结果→封存、无新报告",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_close.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R11",
+      "title": "统计验证",
+      "depends_on": [
+        "R10"
+      ],
+      "spec": "12-integration.md#L89",
+      "allowed_files": [
+        "research/v8_release_stats.py",
+        "research/test_v8_release_stats.py"
+      ],
+      "interface": "evaluate(cohorts,cuts,draws)",
+      "implement": "实现03与08分块评价，报告每项缺口、失败与不可比；随机序列作为冻结输入",
+      "assert": "BASE为0不报相对增幅；29日达标加1日缺失→不可判持续通过",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_stats.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R12",
+      "title": "快速反证",
+      "depends_on": [
+        "R11"
+      ],
+      "spec": "12-integration.md#L90",
+      "allowed_files": [
+        "research/v8_release_gates.py",
+        "research/test_v8_release_gates.py"
+      ],
+      "interface": "screen(window,quality,supply)",
+      "implement": "按12里程碑输出诊断，不解盲研究结局、不复用数据",
+      "assert": "100场均大单仍少1；100已知加1未知不作失败上限断言",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_gates.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R13",
+      "title": "审批投影与脱敏",
+      "depends_on": [
+        "R12"
+      ],
+      "spec": "12-integration.md#L91",
+      "allowed_files": [
+        "research/v8_release_projection.py",
+        "research/test_v8_release_projection.py"
+      ],
+      "interface": "publish(cut,summary,extras,scope)",
+      "implement": "仅收T19核过数据；D01/02逐表白名单，O07验新鲜度，原子切换",
+      "assert": "嵌套原始token或身份哨兵→拒绝整版，不能回退展示过期值",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_projection.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R14",
+      "title": "研究台进程接口",
+      "depends_on": [
+        "R13"
+      ],
+      "spec": "12-integration.md#L92",
+      "allowed_files": [
+        "research/v8_release_server.py",
+        "research/test_v8_release_server.py"
+      ],
+      "interface": "serve_once(request,identity,clock,snapshots)",
+      "implement": "在模拟请求上串D04→D05→D06→D07–10；HTML与API共用授权边界",
+      "assert": "未认证401；V读orders为403且无total；过期503；旧sid为409",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_server.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R15",
+      "title": "看板验收驱动",
+      "depends_on": [
+        "R14"
+      ],
+      "spec": "12-integration.md#L93",
+      "allowed_files": [
+        "research/v8_release_ui_checks.py",
+        "research/test_v8_release_ui_checks.py"
+      ],
+      "interface": "check_pages(rendered,expected)",
+      "implement": "按路由×角色×状态矩阵验证DOM与数字；另留真实浏览器证据位",
+      "assert": "合成1场双侧可达只显示1场；桌面和360px需人工核对，未检查标未验证",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_ui_checks.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R16",
+      "title": "故障注入",
+      "depends_on": [
+        "R15"
+      ],
+      "spec": "12-integration.md#L94",
+      "allowed_files": [
+        "research/v8_release_chaos.py",
+        "research/test_v8_release_chaos.py"
+      ],
+      "interface": "simulate_fault(plan,event)",
+      "implement": "进程中断、磁盘、乱序、恢复和O08–10联验；在独立副本重放",
+      "assert": "切点90，结果91→不可发布；旧代写入被挡；重建未结无重复",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_chaos.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R17",
+      "title": "负载与资源验收",
+      "depends_on": [
+        "R16"
+      ],
+      "spec": "12-integration.md#L95",
+      "allowed_files": [
+        "research/v8_release_load.py",
+        "research/test_v8_release_load.py"
+      ],
+      "interface": "benchmark(samples,limits)",
+      "implement": "只用合成事件，逐阶段采集接收/排队/提交/发布延迟，三轮取最差",
+      "assert": "p99=251ms不能通过；O03预算不足时不开始负载",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_load.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R18",
+      "title": "全链路合成演练",
+      "depends_on": [
+        "R17"
+      ],
+      "spec": "12-integration.md#L96",
+      "allowed_files": [
+        "research/v8_release_e2e.py",
+        "research/test_v8_release_e2e.py"
+      ],
+      "interface": "run_case(scenario,clock)",
+      "implement": "只串真实实现不替换计费和审计，按12验收矩阵回放，输出独立证据索引",
+      "assert": "同一输入在故障前后金额和状态一致，错误快照不得进入Dashboard",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_e2e.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    },
+    {
+      "id": "R19",
+      "title": "发布候选证据包",
+      "depends_on": [
+        "R18"
+      ],
+      "spec": "12-integration.md#L97",
+      "allowed_files": [
+        "research/v8_release_handoff.py",
+        "research/test_v8_release_handoff.py"
+      ],
+      "interface": "assess(proofs,approvals)",
+      "implement": "逐项校验合同、执行版本、独立复核、限额、恢复及剩余风险；只生成放行建议，不执行操作",
+      "assert": "全部合成通过但无真实来源核验→REAL_BLOCKED，网络调用仍0",
+      "test": "python3 -B -m unittest discover -s research -p 'test_v8_release_handoff.py' -v",
+      "state": "NOT_STARTED",
+      "requires_review": true,
+      "network_allowed": false,
+      "live_trading": false
+    }
+  ]
+}

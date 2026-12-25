@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": null,
+  "owner": null,
+  "hypothesis": null,
+  "falsifier": null,
+  "baseline": {
+    "version": null,
+    "source": null,
+    "protocol": null,
+    "population": null,
+    "roster": null,
+    "fees": null,
+    "depth": null,
+    "risk": null,
+    "start_utc": null,
+    "end_utc": null,
+    "holdout": null,
+    "metric": null,
+    "stop": null
+  },
+  "variant": null,
+  "ledger": null,
+  "history": [
+    "proposed"
+  ],
+  "freeze": null,
+  "evidence": null,
+  "review": null,
+  "reason": null
+}

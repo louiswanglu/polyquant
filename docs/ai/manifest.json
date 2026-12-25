@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "commands": {
+    "onboard": {
+      "flow": "orientation",
+      "owner": "architect",
+      "context": [
+        "README.md",
+        "docs/ai-review.md",
+        "Cargo.toml"
+      ]
+    },
+    "impact": {
+      "flow": "change",
+      "owner": "architect",
+      "context": [
+        "docs/ai/context.md"
+      ]
+    },
+    "research": {
+      "flow": "experiment",
+      "owner": "researcher",
+      "context": [
+        "docs/sports-v7.md",
+        "research/replay.py",
+        "research/test_replay.py",
+        "docs/ai/templates/experiment.json"
+      ]
+    },
+    "wallets": {
+      "flow": "analysis",
+      "owner": "researcher",
+      "context": [
+        "research/pregame_candidates.py",
+        "research/pregame_breadth.py",
+        "research/v4_identity.py",
+        "tools/ai/wallet_coverage.py",
+        "tools/ai/discovery_supply.py",
+        "research/test_pregame_breadth.py",
+        "tools/ai/probe_timing.py"
+      ]
+    },
+    "signals": {
+      "flow": "analysis",
+      "owner": "data",
+      "context": [
+        "research/v5_feed.py",
+        "src/bin/v6_direct.rs",
+        "research/arrival_audit.py",
+        "research/test_arrival_audit.py"
+      ]
+    },
+    "capacity": {
+      "flow": "analysis",
+      "owner": "execution",
+      "context": [
+        "src/bin/v7/depth.rs",
+        "src/bin/v7/pair_probe.rs",
+        "src/bin/v7/stress.rs",
+        "src/bin/v7/tests.rs"
+      ]
+    },
+    "diagnose": {
+      "flow": "analysis",
+      "owner": "data",
+      "context": [
+        "src/bin/v7/report.rs",
+        "src/bin/v7/strategy.rs",
+        "research/v7_acceptance.py",
+        "tools/ai/evidence.py"
+      ]
+    },
+    "compare": {
+      "flow": "experiment",
+      "owner": "researcher",
+      "context": [
+        "tools/ai/memory.py",
+        "docs/ai/templates/experiment.json",
+        "research/v6_compare.py",
+        "research/test_v6_compare.py"
+      ]
+    },
+    "challenge": {
+      "flow": "review",
+      "owner": "statistician",
+      "context": [
+        "docs/ai-review.md",
+        "research/test_signals.py",
+        "research/test_v7_acceptance.py",
+        "docs/ai/templates/lesson.md"
+      ]
+    },
+    "acceptance": {
+      "flow": "review",
+      "owner": "risk",
+      "context": [
+        "src/bin/v7/scorecard.rs",
+        "research/v7_acceptance.py",
+        "research/test_v7_acceptance.py",
+        "docs/ai-review.md"
+      ]
+    },
+    "verify": {
+      "flow": "release",
+      "owner": "release",
+      "context": [
+        "docs/remote.md",
+        "tools/ai/verify.sh",
+        "research/test_v7_ai_eval.py"
+      ]
+    },
+    "handoff": {
+      "flow": "orientation",
+      "owner": "architect",
+      "context": [
+        "docs/ai/templates/handoff.md",
+        "docs/ai/templates/decision.md",
+        "docs/ai/templates/lesson.md"
+      ]
+    }
+  },
+  "workflows": {
+    "orientation": {
+      "reviewer": null,
+      "rules": [
+        "engineering",
+        "safety"
+      ]
+    },
+    "change": {
+      "reviewer": "independent",
+      "rules": [
+        "engineering",
+        "integrity",
+        "safety",
+        "remote"
+      ]
+    },
+    "experiment": {
+      "reviewer": "statistician",
+      "rules": [
+        "integrity",
+        "safety",
+        "remote"
+      ]
+    },
+    "analysis": {
+      "reviewer": "independent",
+      "rules": [
+        "integrity",
+        "safety",
+        "remote"
+      ]
+    },
+    "review": {
+      "reviewer": "independent",
+      "rules": [
+        "integrity",
+        "safety",
+        "remote"
+      ]
+    },
+    "release": {
+      "reviewer": "independent",
+      "rules": [
+        "engineering",
+        "safety",
+        "remote"
+      ]
+    }
+  }
+}

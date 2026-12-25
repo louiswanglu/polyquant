@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "ladder-endpoint-v1",
+  "owner": "v79-research",
+  "hypothesis": "批量回复的快照时间滞后可由批量接口本身的更新节奏解释；对同一已选标的顺序读取单个订单簿接口，若单接口刷新较新且同一 hash 同快照，应能在原 1.5 秒门槛内找到更多有效报价。",
+  "falsifier": "若单接口与批量同一时刻返回相同 timestamp/hash 或同样迟到，或两者盘口不同却在短时间内变化、单接口依旧逾时/缺测，则不能把问题归为批量接口。",
+  "baseline": {
+    "version": "V7.9 endpoint diagnostic only; ladder-capacity-v1 unchanged",
+    "source": "复用此前冻结80标的的公开目录；一次批量 HTTP POST /books，随后同名单逐一 HTTP GET /book；不使用 WS、第三方赔率、API Key或交易账本。",
+    "protocol": "ladder-endpoint-v1",
+    "population": "同一原事件40合约80标的；预注册最小样本先取10合约/20标的从批量响应顺序固定抽取，不挑结果；先检查限频额度再执行，读取次数限定为1次批量+每标的至多1次单个。",
+    "roster": "同一冻结目录（80标的完整名单SHA256 9d78872960c5a1b0fb6afd51c6d1f0e71b82b2b440a61d859ccb9ab4cbb63899）；按原目录顺序选取首10个条件20个标的，子名单SHA256 774b338b7e63551d4abf6432788498e9d0c4139a83fabd1ebd7def2ac02edf4c；发起任何请求前强制校验两个哈希。",
+    "fees": "仅比较只读盘口快照和原 gates；不算手续费、容量、双臂成本或收益。",
+    "depth": "不重算容量或净差。批量及单个两路均可读时，核对原同标的响应 hash 一致、可读时间差与是否通过原1500ms规则；完整盘口内容不落盘。",
+    "risk": "不交易、不采用单个接口数据作正式报价；只保留时间戳差/hash相同数/时间窗内的数量，不存原始价位和身份；顺序差异不当原子性。",
+    "start_utc": null,
+    "end_utc": null,
+    "holdout": "无留出判定；同一批样本为诊断，无法证明机会率与预期收益。",
+    "metric": "每个配对核对 asset_id/market 是否相同，记录两路读数、timestamp差、同hash比例及各自是否过原1500ms门槛。批量与单个为顺序请求，不用时差声称原子性。超时、限频、缺返回或错误不重试。",
+    "stop": "最多20个单接口请求。执行前人工核对官方限频：单接口1500次/10秒、批量500次/10秒，本次远低于配额。发生错误/429立即停，不补请求、不回填/不更新旧结果。"
+  },
+  "variant": "同标的单接口对照，只诊断，不改准入",
+  "ledger": "ladder-endpoint-v1-isolated",
+  "history": [
+    "proposed"
+  ],
+  "freeze": null,
+  "evidence": null,
+  "review": null,
+  "reason": null
+}

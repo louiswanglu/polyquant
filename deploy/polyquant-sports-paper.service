@@ -1,0 +1,20 @@
+[Unit]
+Description=PolyQuant sports paper execution
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/polyquant-sports/v3
+ExecStart=/usr/bin/python3 -B -u research/sports_live_paper.py
+UMask=0077
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/ubuntu/polyquant-sports/v3/data
+
+[Install]
+WantedBy=multi-user.target

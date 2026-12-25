@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "pair-quote-v1",
+  "owner": "research-design",
+  "hypothesis": "同一交易严格配对时，直连路径的等额含费买入成本低于常规链上路径。",
+  "falsifier": "达到预定样本后，按赛事等权的成本差中位数（常规减直连）不大于零即推翻；剔除最大贡献钱包后方向反转则不支持。",
+  "baseline": {
+    "version": "V7",
+    "source": null,
+    "protocol": "paired-buy-v1",
+    "population": "同区块哈希、交易、日志、资产、方向、数量与价格；仅双侧同时可见的买入信号，按赛事聚类。",
+    "roster": null,
+    "fees": null,
+    "depth": "双侧均能按相同目标量买满 100 份，逐档累加；缺测、证据不足与深度不足分别报告。",
+    "risk": "仅观察报价，不生成订单，不纳入正式纸仓。",
+    "start_utc": null,
+    "end_utc": null,
+    "holdout": "冻结后首个完整七日 UTC 窗口；不以窗口内数据选参数，不回填旧记录。",
+    "metric": "每笔每份含费成本差，先取赛事内中位数再取跨赛事中位数；另列各侧满额率、缺失率与集中度。",
+    "stop": "七日截止，不提前看结果停止；有效赛事不足 30 或任一路缺测超过 10% 则证据不足，不延长。"
+  },
+  "variant": "常规链上与直连的配对报价，保留全部贡献钱包",
+  "ledger": "pair-quote-v1-observation",
+  "history": [
+    "proposed"
+  ],
+  "freeze": null,
+  "evidence": null,
+  "review": null,
+  "reason": null
+}

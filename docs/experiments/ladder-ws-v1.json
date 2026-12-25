@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "ladder-ws-v1",
+  "owner": "v79-research",
+  "hypothesis": "若订单簿 timestamp 是盘口最近变更的时间，则市场 WebSocket 正式 book/price_change 事件出现时应与 timestamp 变化、seq 递增同时发生，且事件时间戳不应固定滞后几十秒；若它在收到消息时仍早于本机接前时刻几十秒且跨盘口分散，则快照生成时间解释更受支持。",
+  "falsifier": "若收不到正式 book 快照、seq 缺失或无法与时间戳和收到时刻配对，或只有心跳无盘口事件，则本轮不能判定字段语义。若存在盘口变化消息而 timestamp 不变，或 timestamp 变化无对应盘口变化，则否定“timestamp 只指最近盘口变更”的解释。",
+  "baseline": {
+    "version": "V7.9 ladder-ws-v1 semantic diagnostic only; ladder-capacity-v1 gates unchanged",
+    "source": "公开市场 WebSocket 只读，一个隔离订阅固定同一批 20 个标的；连接后等待正式 book 快照和最多60秒盘口增量；原始消息只缓冲校验，输出匿名聚合。无密钥、无交易账本、无下单。",
+    "protocol": "ladder-ws-v1",
+    "population": "复用上一轮同一固定20标的，不按结果挑；单次一次连接、一个订阅。是诊断对照，不是独立事件或机会率样本。",
+    "roster": "固定名单为上一轮子名单SHA256 774b338b7e63551d4abf6432788498e9d0c4139a83fabd1ebd7def2ac02edf4c；全名80标SHA256 9d78872960c5a1b0fb6afd51c6d1f0e71b82b2b440a61d859ccb9ab4cbb63899；运行前再验证两个哈希。不会因观测结果改标的或重新连接。",
+    "fees": "不评估手续费，不重新计算费用；原1.5秒门槛不允许在本次观测中改。",
+    "depth": "只核对 book/price_change 的 timestamp、seq、epoch 和本机收到时间，不计算等价深度、可成交量、双腿净差或盈亏。",
+    "risk": "只读公开市场消息，无实盘、纸仓、钱包、账户或 API key；不回写任何运行服务或账本。",
+    "start_utc": null,
+    "end_utc": null,
+    "holdout": "不设留出；仅一次20标的、一次连接有限诊断，不能估计机会率、容量或市场预期收益。",
+    "metric": "初始 book 时间、seq、与收到时间之差；后续每条有效事件的时间戳、seq、字段种类顺序和间隔；统计 timestamp 不变/变化时是否同时有 seq 或盘口变化，时间戳落后收到的分位。匿名聚合只保留序号，不留资产、hash、价格或数量。",
+    "stop": "最多1个连接、固定20标的、60秒观测；订阅后至收到首个快照最多10秒。超时、断开、错误、消息缺少所需字段立即停止，不重连、不补抓、不请求其他标的。最多保留1000条内存记录，原始内容不落盘。"
+  },
+  "variant": "公开市场 WebSocket 快照/增量与 timestamp 语义只读小样本诊断；门槛和费用不变",
+  "ledger": "ladder-ws-v1-isolated",
+  "history": [
+    "proposed"
+  ],
+  "freeze": null,
+  "evidence": null,
+  "review": null,
+  "reason": null
+}

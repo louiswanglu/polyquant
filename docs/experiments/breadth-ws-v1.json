@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "breadth-ws-v1",
+  "owner": "research-design",
+  "hypothesis": "在不改变入场价差、确认时延或盘口确认条件的前提下，为已发现的赛前宽度候选增加受控 WS 预订阅，可降低 before_confirmation 与 stale 造成的无效探针。",
+  "falsifier": "若窗口结束时处理臂首次探针的 ws_state 仍以 absent 为主（订阅未让 token 进入 books），或处理臂最终 reason 为可用盘口(ok)的比例不高于对照臂，或新增订阅挤出现有订阅来源/服务异常，则不成立。样本不足时不支持也不推翻，标 inconclusive。",
+  "baseline": {
+    "version": "V4/V6 2026-12-24 计时观测版；v6_ws 可选 --breadth 预订阅候选",
+    "source": "V4 research.sqlite 的 breadth_forward 与 breadth_probe_timing；V6 ws_books.sqlite 的 books/meta；v6_ws.rs 候选对 breadth_forward 中 start>now 的 token 加订阅（可选参数，默认关闭）。",
+    "protocol": "breadth-ws-pre-v1",
+    "population": "处理臂：窗口内 breadth_forward 中 start>now 且已被 --breadth 预订阅的 token；对照臂：同窗口 breadth_probe_timing 中未被预订阅的 token。按 event 去重，同一 event 多个 token 只保留第一行。",
+    "roster": "仅 breadth_forward 中 start>now 的 token；不删改 V5 v5b_targets、ws_watch、pending 与任何名单。新增订阅数受该表当前候选数上限约束。",
+    "fees": "本次指标为盘口和时延，不计算组合收益，不改变费用假设。",
+    "depth": "仍按现有 evaluate_depth 的 25% 档位和 1500ms 门槛；不改变成本或容量口径。",
+    "risk": "研究候选只申请订阅，不产生订单，不改变风险预算或正式纸仓。",
+    "start_utc": "2026-12-24T10:00:00Z",
+    "end_utc": "2026-12-31T10:00:00Z",
+    "holdout": "窗口冻结后不改口径，窗口结束一次性报告；不用于晋级、收益或容量结论。",
+    "metric": "比较两臂的 ws_state（absent/invalid/present/rejected/unknown）与最终 reason(stale/before_confirmation/ok/其他) 的事件计数和比例；同时列出请求到返回时间与订阅数。仅描述性比较，不做显著性宣称。",
+    "stop": "窗口到期即止，不延长；样本不足标 inconclusive。若 v6_ws 新参数导致服务异常、或现有订阅来源被挤出、或订阅数异常增长，立即回退旧二进制并结束。"
+  },
+  "variant": "仅增加来自 V4 breadth_forward、尚未开赛且未被现有 V5/V6 来源覆盖的候选 WS 预订阅；与未预订阅基线按赛事配对。保持所有报价、阈值、名单、订单和账本不变。",
+  "ledger": "breadth-ws-v1-research",
+  "history": [
+    "proposed",
+    "frozen",
+    "running"
+  ],
+  "freeze": "5f45fe39155c569c0fa9cbb5f611c1e24fd8f6da7761342a46658c63176dd7f8",
+  "evidence": null,
+  "review": null,
+  "reason": null
+}

@@ -1,0 +1,30 @@
+X-Unsent: 1
+To: hello@odds-api.io
+Subject: Request for a no-card WebSocket evaluation - sports odds and scores
+MIME-Version: 1.0
+Content-Type: text/plain; charset=us-ascii
+Content-Transfer-Encoding: 7bit
+
+Hello Odds-API.io team,
+
+Could you offer a short, completely free WebSocket evaluation for internal
+research on pre-match and in-play odds? We cannot provide payment details,
+accept auto-renewal, or incur usage fees or overages. Please do not activate
+any paid service.
+
+We would like to test NBA, NFL, soccer, CS2 and Dota 2, starting with NBA.
+Our goal is to compare data freshness and coverage in a paper-only model.
+
+Could you confirm:
+- Which two independently operated bookmakers are available on the same
+  events and lines, including moneylines, spreads and totals?
+- Do updates include source timestamps, game clocks, scores, suspensions,
+  reopenings and settlement rules, including overtime?
+- What trial duration, rate limits, connection limits and usage caps apply?
+- May we retain samples privately for 180 days for internal model validation
+  and display aggregate metrics on a private dashboard? No redistribution.
+
+If a no-card trial is not possible, could you share a timestamped sample
+stream with event and market identifiers and a sample of the score feed?
+
+Thank you.

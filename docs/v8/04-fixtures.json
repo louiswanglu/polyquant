@@ -1,0 +1,314 @@
+{
+  "schema": 1,
+  "mode": "synthetic_only",
+  "description": "expected 只列必须相等的字段；整数不可舍入。",
+  "depth": [
+    {
+      "id": "cap_and_quarter",
+      "input": {
+        "asks": [
+          [
+            500000000,
+            8000000000
+          ],
+          [
+            510000000,
+            4000000000
+          ],
+          [
+            520000000,
+            100000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 0,
+        "min_u": 1000000000,
+        "budget_u": 100000000000,
+        "lower_u": null
+      },
+      "expected": {
+        "state": "PARTIAL",
+        "cost_u": 1510000000,
+        "fee_u": 0,
+        "shares_u": 3000000000,
+        "worst_u": 510000000
+      }
+    },
+    {
+      "id": "fee",
+      "input": {
+        "asks": [
+          [
+            500000000,
+            8000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 40000000,
+        "min_u": 1000000000,
+        "budget_u": 510000000,
+        "lower_u": null
+      },
+      "expected": {
+        "state": "FULL",
+        "cost_u": 510000000,
+        "fee_u": 10000000,
+        "shares_u": 1000000000,
+        "worst_u": 500000000
+      }
+    },
+    {
+      "id": "exact_100",
+      "input": {
+        "asks": [
+          [
+            500000000,
+            800000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 0,
+        "min_u": 1000000000,
+        "budget_u": 5000000000000,
+        "lower_u": null
+      },
+      "expected": {
+        "state": "PARTIAL",
+        "cost_u": 100000000000,
+        "shares_u": 200000000000
+      }
+    },
+    {
+      "id": "above_100",
+      "input": {
+        "asks": [
+          [
+            500000000,
+            808000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 0,
+        "min_u": 1000000000,
+        "budget_u": 5000000000000,
+        "lower_u": null
+      },
+      "expected": {
+        "state": "PARTIAL",
+        "cost_u": 101000000000,
+        "shares_u": 202000000000
+      }
+    },
+    {
+      "id": "thin",
+      "input": {
+        "asks": [
+          [
+            500000000,
+            3000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 0,
+        "min_u": 1000000000,
+        "budget_u": 500000000000,
+        "lower_u": null
+      },
+      "expected": {
+        "state": "ZERO",
+        "reason": "min_shares",
+        "cost_u": 0
+      }
+    },
+    {
+      "id": "chase",
+      "input": {
+        "asks": [
+          [
+            515000001,
+            8000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 0,
+        "min_u": 1000000000,
+        "budget_u": 500000000000,
+        "lower_u": null
+      },
+      "expected": {
+        "state": "ZERO",
+        "reason": "price_chase",
+        "cost_u": 0
+      }
+    },
+    {
+      "id": "bad_tail",
+      "input": {
+        "asks": [
+          [
+            500000000,
+            8000000000
+          ],
+          [
+            600000000,
+            3000000000
+          ],
+          [
+            600000000,
+            2000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 0,
+        "min_u": 1000000000,
+        "budget_u": 500000000000,
+        "lower_u": null
+      },
+      "expected": {
+        "state": "MISSING",
+        "reason": "invalid_book",
+        "cost_u": null
+      }
+    },
+    {
+      "id": "edge_fail",
+      "input": {
+        "asks": [
+          [
+            500000000,
+            8000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 0,
+        "min_u": 1000000000,
+        "budget_u": 500000000000,
+        "lower_u": 519999999
+      },
+      "expected": {
+        "state": "ZERO",
+        "reason": "insufficient_edge",
+        "cost_u": 0
+      }
+    },
+    {
+      "id": "edge_equal",
+      "input": {
+        "asks": [
+          [
+            500000000,
+            8000000000
+          ]
+        ],
+        "ref_u": 500000000,
+        "rate_u": 0,
+        "min_u": 1000000000,
+        "budget_u": 500000000000,
+        "lower_u": 520000000
+      },
+      "expected": {
+        "state": "PARTIAL",
+        "cost_u": 1000000000,
+        "shares_u": 2000000000
+      }
+    }
+  ],
+  "walkthrough": {
+    "run": "demo-01",
+    "base_ms": 1800000000000,
+    "rule": "offset_ms 相对于 base_ms。先喂入两侧完整簿，再触发计划任务。",
+    "market": {
+      "event": "game-a",
+      "condition": "match-a",
+      "tokens": [
+        "left",
+        "right"
+      ],
+      "segment": "demo",
+      "start_ms": 1800001800000,
+      "confirmed_ms": 1799999999000,
+      "open": true,
+      "rules": "two-outcome",
+      "min_u": 1000000000,
+      "rate_u": 0,
+      "revision": 1
+    },
+    "timeline": [
+      [
+        -1000,
+        "market"
+      ],
+      [
+        -500,
+        "both_subscribed"
+      ],
+      [
+        0,
+        "book_left"
+      ],
+      [
+        0,
+        "book_right"
+      ],
+      [
+        0,
+        "due_market"
+      ],
+      [
+        1500,
+        "stop_market"
+      ]
+    ],
+    "books": [
+      {
+        "token": "left",
+        "asks": [
+          [
+            500000000,
+            808000000000
+          ]
+        ],
+        "bids": [
+          [
+            490000000,
+            8000000000
+          ]
+        ]
+      },
+      {
+        "token": "right",
+        "asks": [
+          [
+            510000000,
+            800000000000
+          ]
+        ],
+        "bids": [
+          [
+            500000000,
+            8000000000
+          ]
+        ]
+      }
+    ],
+    "defaults": {
+      "source": "demo",
+      "epoch": "a",
+      "book_seq": 1,
+      "complete": true,
+      "condition": "match-a",
+      "clock": "src_ms=recv_ms=known_ms=exchange_ms=base_ms+offset_ms（仅book含exchange_ms）；both_subscribed为测试驱动状态，不是消息"
+    },
+    "expected": {
+      "events": 1,
+      "targets": 2,
+      "quotes": 2,
+      "fills": 12,
+      "left_5000_cost_u": 101000000000,
+      "right_5000_cost_u": 102000000000,
+      "any_gt100": 1,
+      "both_gt100": 1,
+      "formal_orders": 0
+    }
+  }
+}

@@ -1,0 +1,268 @@
+{
+  "fixture": "synthetic",
+  "description": "Snapshot for D01–D06; wall clock = 1800000040000; field omissions forbidden except null tables with reasons. API projection examples are assertions, not extra payload fields.",
+  "now_ms": 1800000040000,
+  "snapshot": {
+    "dash_v": 1,
+    "sid": "sDemo1",
+    "manifest_alias": "mDemo",
+    "watermark_ms": 1800000001500,
+    "built_ms": 1800000010000,
+    "expires_ms": 1800000070000,
+    "meta": {
+      "schema_v": 1,
+      "run_alias": "demo-01",
+      "window_start_ms": 1799999998000,
+      "window_end_ms": 1800000001500,
+      "asof_ms": 1800000001500,
+      "mode": "demo",
+      "coverage_status": "sample_only",
+      "blocked_reasons": [
+        "synthetic_only"
+      ]
+    },
+    "audit": {
+      "integrity_ok": true,
+      "insufficient_reasons": [
+        "synthetic_only"
+      ],
+      "comparisons": [],
+      "evidence_status": "INSUFFICIENT"
+    },
+    "tables": {
+      "universe": [
+        {
+          "scheduled_events": 1,
+          "verified_events": 1,
+          "missing_pages": 0,
+          "identity_rejected": 0,
+          "eligible_events": 1
+        }
+      ],
+      "books": [
+        {
+          "targets": 2,
+          "due": 2,
+          "pending": 0,
+          "missing": 0,
+          "zero": 0,
+          "partial": 2,
+          "full": 0,
+          "reason_counts": {
+            "partial": 2
+          }
+        }
+      ],
+      "capacity": [
+        {
+          "events": 1,
+          "known_events": 1,
+          "gt100": 1,
+          "unknown_events": 0,
+          "lower_count": 1,
+          "upper_count": 1,
+          "both_gt100": 1,
+          "by_budget": [
+            {
+              "budget_u": "100000000000",
+              "gt100": 0
+            },
+            {
+              "budget_u": "200000000000",
+              "gt100": 1
+            },
+            {
+              "budget_u": "500000000000",
+              "gt100": 1
+            },
+            {
+              "budget_u": "1000000000000",
+              "gt100": 1
+            },
+            {
+              "budget_u": "2500000000000",
+              "gt100": 1
+            },
+            {
+              "budget_u": "5000000000000",
+              "gt100": 1
+            }
+          ]
+        }
+      ],
+      "market": [
+        {
+          "event_alias": "E01",
+          "side": 0,
+          "budget_u": "100000000000",
+          "state": "FULL",
+          "cost_u": "100000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 1,
+          "budget_u": "100000000000",
+          "state": "FULL",
+          "cost_u": "100000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 0,
+          "budget_u": "200000000000",
+          "state": "PARTIAL",
+          "cost_u": "101000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 1,
+          "budget_u": "200000000000",
+          "state": "PARTIAL",
+          "cost_u": "102000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 0,
+          "budget_u": "500000000000",
+          "state": "PARTIAL",
+          "cost_u": "101000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 1,
+          "budget_u": "500000000000",
+          "state": "PARTIAL",
+          "cost_u": "102000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 0,
+          "budget_u": "1000000000000",
+          "state": "PARTIAL",
+          "cost_u": "101000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 1,
+          "budget_u": "1000000000000",
+          "state": "PARTIAL",
+          "cost_u": "102000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 0,
+          "budget_u": "2500000000000",
+          "state": "PARTIAL",
+          "cost_u": "101000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 1,
+          "budget_u": "2500000000000",
+          "state": "PARTIAL",
+          "cost_u": "102000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 0,
+          "budget_u": "5000000000000",
+          "state": "PARTIAL",
+          "cost_u": "101000000000"
+        },
+        {
+          "event_alias": "E01",
+          "side": 1,
+          "budget_u": "5000000000000",
+          "state": "PARTIAL",
+          "cost_u": "102000000000"
+        }
+      ],
+      "timing": null,
+      "wallets": null,
+      "portfolio": null,
+      "daily": null,
+      "profile": null,
+      "intent": null,
+      "decision": [],
+      "settlement": [],
+      "pair": null,
+      "qualification": null,
+      "flow": null,
+      "risk": null,
+      "delay": null
+    },
+    "reasons": {
+      "timing": "not_collected",
+      "wallets": "not_collected",
+      "portfolio": "not_applicable",
+      "daily": "not_applicable",
+      "profile": "not_collected",
+      "intent": "not_collected",
+      "pair": "not_applicable",
+      "qualification": "not_applicable",
+      "flow": "not_collected",
+      "risk": "not_applicable",
+      "delay": "not_collected"
+    }
+  },
+  "checks": [
+    [
+      "no_identity",
+      "overview",
+      401
+    ],
+    [
+      "V",
+      "wallet",
+      403
+    ],
+    [
+      "A",
+      "wallet_without_alias",
+      400
+    ],
+    [
+      "V",
+      "overview",
+      200
+    ],
+    [
+      "V",
+      "markets_sid_sDemo1",
+      200
+    ],
+    [
+      "V",
+      "markets_sid_old",
+      409
+    ],
+    [
+      "A",
+      "orders_page_1",
+      200
+    ],
+    [
+      "V",
+      "markets_at_expiry",
+      503
+    ],
+    [
+      "V",
+      "markets_page_twice",
+      400
+    ]
+  ],
+  "expect": {
+    "market_gt100": 1,
+    "market_both_gt100": 1,
+    "market_unknown_events": 0,
+    "order_rows": 0,
+    "formal_paper": null,
+    "summary_must_not_contain": [
+      "E01",
+      "event_alias",
+      "token",
+      "wallet",
+      "tx"
+    ]
+  }
+}
